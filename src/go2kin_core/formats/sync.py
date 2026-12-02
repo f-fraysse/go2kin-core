@@ -11,7 +11,7 @@ status, method, reference_camera, offsets_s, method_params, quality, provenance.
 - status in {synced, failed, none}; method in {audio, light, v1_trimmed, hardware, supplied}.
 - synced: offsets_s maps every camera ID to a finite offset (s); reference_camera
   is one of them and its offset is exactly 0.0.
-- failed or none: offsets_s is null (reference_camera may then be null).
+- failed or none: offsets_s and reference_camera are null.
 - method_params, quality, provenance: objects or null, not validated further.
   Provenance is a record only; no code reads it.
 """
@@ -51,7 +51,7 @@ class Sync:
 
     status           : "synced", "failed" or "none"
     method           : how the offsets were obtained (see METHODS)
-    reference_camera : camera ID whose first frame is common time 0 (None if not synced)
+    reference_camera : camera ID whose first frame is common time 0; None if and only if not synced
     offsets_s        : dict camera ID -> offset (s), or None if not synced
     method_params, quality, provenance : free JSON objects or None
     """
@@ -100,7 +100,7 @@ def sync_from_dict(d, source=DICT_SOURCE):
             fail(source, "offsets_s", f"must be null when status is {status!r}")
         offsets = None
         if reference is not None:
-            check_camera_id(reference, source, "reference_camera")
+            fail(source, "reference_camera", f"must be null when status is {status!r}")
 
     return Sync(
         status=status,

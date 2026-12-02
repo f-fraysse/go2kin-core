@@ -128,6 +128,19 @@ def test_rejects_unsynced_with_offsets(status):
     rejects(d, "offsets_s")
 
 
+@pytest.mark.parametrize("status", ["failed", "none"])
+def test_rejects_unsynced_with_reference_camera(status):
+    d = example()
+    d.update(status=status, offsets_s=None)  # reference_camera stays "cam02"
+    rejects(d, "reference_camera: must be null")
+
+
+def test_rejects_synced_without_reference_camera():
+    d = example()
+    d["reference_camera"] = None
+    rejects(d, "reference_camera")
+
+
 @pytest.mark.parametrize("key", ["method_params", "quality", "provenance"])
 def test_rejects_non_object_records(key):
     d = example()
