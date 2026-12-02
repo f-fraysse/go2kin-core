@@ -1,0 +1,42 @@
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.regression_trials",
+  "description": "Go2Kin v1 trials converted by `python -m go2kin_core.adapters.v1 build-regression`; paths are relative to the v1 data root.",
+  "trials": [
+    {
+      "path": "tests_Francois/sessions/tests_fixed_triangulation_03_06_2026/walk_multiperson_001",
+      "cameras": 4,
+      "v1_sync": "trimmed",
+      "case": "bystanders",
+      "notes": "Two subjects; one stays inside the volume, the other jogs through and back."
+    },
+    {
+      "path": "tests_Francois/sessions/tests_fixed_triangulation_03_06_2026/walk_001",
+      "cameras": 4,
+      "v1_sync": "trimmed",
+      "case": "entry from outside",
+      "notes": "Starts outside the volume, walks/jogs through. Large IK RMS on entry (peak 12 cm). v1 3D/IK kept person P2, frames 204-616. 4K calibration."
+    },
+    {
+      "path": "tests_Francois/sessions/new_sync_method_11_2026/P01_test_new_sync",
+      "cameras": 4,
+      "v1_sync": "light, offsets",
+      "case": "clean single subject",
+      "notes": "Enters, walks in a circle with arm movements. v1 3D/IK: person P0, frames 0-870."
+    },
+    {
+      "path": "tests_Francois/sessions/MtCarmel_01052026/MTC_footy_mark_002",
+      "cameras": 2,
+      "v1_sync": "trimmed",
+      "case": "two cameras",
+      "notes": "Single participant, outdoors. Subject 056 has no v1 subject file."
+    },
+    {
+      "path": "FIEBIG_MRES/sessions/2026_11_02_P01/P01_180COD_001",
+      "cameras": 4,
+      "v1_sync": "trimmed (light sync, offsets not stored)",
+      "case": "entry + 180 deg turn, Vicon study",
+      "notes": "Runs in, 180 deg turn, runs out. Large IK RMS at entry (12.75 cm). Has concurrent Vicon data."
+    }
+  ]
+}
