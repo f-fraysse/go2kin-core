@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "go2kin-core"
+version = "0.1.0.dev0"
+description = "Processing core of Go2Kin v2: multi-camera markerless motion capture, videos in, 3D keypoints out."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-2-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Francois Fraysse" }]
+dependencies = [
+    "numpy",
+    "scipy",
+    "av",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/f-fraysse/go2kin-core"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/go2kin_core"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "regression: tests on real converted trials; skipped unless GO2KIN_REGRESSION_DIR is set",
+]
