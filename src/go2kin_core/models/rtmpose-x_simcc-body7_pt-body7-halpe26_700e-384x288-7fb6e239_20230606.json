@@ -1,0 +1,129 @@
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.model_facts",
+  "name": "RTMPose-x HALPE_26",
+  "role": "pose",
+  "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.zip",
+  "url_source": "rtmlib 0.0.16 tools/solution/body_with_feet.py:60 (BodyWithFeet 'performance' mode)",
+  "file": "rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.onnx",
+  "sha256": "21bdaefd1a9b7934160987e754d8eca191bc44cccbfa3ba2ef71142c6dd05a9a",
+  "input_size": {
+    "value": [
+      288,
+      384
+    ],
+    "source": "rtmlib 0.0.16 tools/solution/body_with_feet.py:61 ([width, height])"
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "shape": [
+        "batch",
+        3,
+        384,
+        288
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "simcc_x",
+      "shape": [
+        "batch",
+        "MatMulsimcc_x_dim_1",
+        576
+      ],
+      "dtype": "float32"
+    },
+    {
+      "name": "simcc_y",
+      "shape": [
+        "batch",
+        "MatMulsimcc_x_dim_1",
+        768
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "preprocessing": {
+    "bbox_padding": {
+      "value": 1.25,
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:61 (box width and height x 1.25 about its centre)"
+    },
+    "aspect_ratio_reshape": {
+      "value": "padded box enlarged along its shorter side to the model's width/height ratio, 288/384 = 3:4",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/pre_processings.py:150-154"
+    },
+    "mean": {
+      "value": [
+        123.675,
+        116.28,
+        103.53
+      ],
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:15 (subtracted from the BGR crop, channel order as decoded)"
+    },
+    "std": {
+      "value": [
+        58.395,
+        57.12,
+        57.375
+      ],
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:16"
+    },
+    "empty_box_list": {
+      "value": "whole image used as one box",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:25-26"
+    }
+  },
+  "decoding": {
+    "method": {
+      "value": "SimCC: argmax of each 1D x and y distribution",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:103 (get_simcc_maximum)"
+    },
+    "simcc_split_ratio": {
+      "value": 2.0,
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:79"
+    },
+    "score": {
+      "value": "mean of the x and y SimCC peak values",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:96, 136"
+    },
+    "low_score_location": {
+      "value": "location set to -1 where score <= 0, before rescaling to image pixels",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:137"
+    }
+  },
+  "keypoint_set": "HALPE_26",
+  "keypoint_names": {
+    "value": [
+      "nose",
+      "left_eye",
+      "right_eye",
+      "left_ear",
+      "right_ear",
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle",
+      "head",
+      "neck",
+      "hip",
+      "left_big_toe",
+      "right_big_toe",
+      "left_small_toe",
+      "right_small_toe",
+      "left_heel",
+      "right_heel"
+    ],
+    "source": "rtmlib 0.0.16 visualization/skeleton/halpe26.py:4-154 (keypoint_info, ids 0-25)"
+  }
+}
