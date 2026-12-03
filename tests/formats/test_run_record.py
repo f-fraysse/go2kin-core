@@ -22,7 +22,8 @@ def make_record(**changes):
         started_at="2026-12-03T10:15:00+10:30",
         finished_at="2026-12-03T10:16:30+10:30",
         duration_s=90.0,
-        inputs={"cam01": {"file": "trial_cam01.mp4", "sha256": SHA}},
+        inputs={"videos": {"cam01": {"file": "trial_cam01.mp4", "sha256": SHA}},
+                "calibration": {"file": "calibration.json", "sha256": SHA}},
         outputs={"pose2d": {"file": "pose2d.h5", "sha256": SHA}},
         parameters={"detection_interval": {"value": 1, "source": "default"},
                     "pose_model": {"value": "https://example.org/m.zip", "source": "user"}},
@@ -102,13 +103,17 @@ def test_rejects_malformed_fingerprint():
 
 
 def test_rejects_input_with_folder():
-    bad(r"inputs.cam01.file: expected a file name without folder",
-        inputs={"cam01": {"file": "videos/trial_cam01.mp4", "sha256": SHA}})
+    bad(r"inputs.videos.cam01.file: expected a file name without folder",
+        inputs={"videos": {"cam01": {"file": "videos/trial_cam01.mp4", "sha256": SHA}}})
 
 
 def test_rejects_input_with_path_key():
-    bad(r"inputs.cam01.path: unknown field",
-        inputs={"cam01": {"file": "a.mp4", "sha256": SHA, "path": "C:/x/a.mp4"}})
+    bad(r"inputs.calibration.path: unknown field",
+        inputs={"calibration": {"file": "a.json", "sha256": SHA, "path": "C:/x/a.json"}})
+
+
+def test_rejects_group_member_that_is_not_a_file_entry():
+    bad(r"inputs.videos.cam01.file: missing required field", inputs={"videos": {"cam01": {"name": "x"}}})
 
 
 def test_rejects_bad_output_hash():

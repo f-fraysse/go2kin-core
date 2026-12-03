@@ -33,7 +33,7 @@ from go2kin_core.formats.video import read_video_info
 from go2kin_core.methods.boxes import box_from_keypoints
 from go2kin_core.pipeline.fingerprint import fingerprint
 
-STAGE = "s4"
+STAGE = "S4"
 SPEC_VERSION = "0.1"
 OUTPUT_FILE = "pose2d.h5"
 RECORD_FILE = "records/s4.json"
@@ -317,16 +317,37 @@ def _distribution_version(name):
         return None
 
 
-def _git_commit():
-    folder = Path(go2kin_core.__file__).resolve().parent
+def _command_output(args):
+    """stdout of a command, stripped, or None if it cannot run or fails."""
     try:
-        result = subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], capture_output=True, text=True,
-                                timeout=10, check=False)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _git_state():
+    """(commit, dirty) of the git checkout go2kin_core runs from; (None, None) if not a checkout."""
+    folder = str(Path(go2kin_core.__file__).resolve().parent)
+    commit = _command_output(["git", "-C", folder, "rev-parse", "HEAD"])
+    if not commit:
+        return None, None
+    status = _command_output(["git", "-C", folder, "status", "--porcelain", "--untracked-files=no"])
+    return commit, None if status is None else bool(status)
+
+
+def gpu_info(device):
+    """(name, driver version) of the GPU a "cuda" / "cuda:<id>" device runs on, from nvidia-smi;
+    (None, None) on CPU or if nvidia-smi is not available."""
+    if not device.startswith("cuda"):
+        return None, None
+    index = int(device.split(":")[1]) if ":" in device else 0
+    out = _command_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
+    lines = out.splitlines() if out else []
+    if index >= len(lines):
+        return None, None
+    name, _, driver = lines[index].partition(",")
+    return name.strip(), driver.strip()
 
 
 def software_versions():
@@ -335,19 +356,23 @@ def software_versions():
     import h5py
     import onnxruntime
 
+    commit, dirty = _git_state()
     return {
+        "go2kin_core": go2kin_core.__version__,
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "h5py": h5py.__version__,
+        "av": av.__version__,
         "rtmlib": _distribution_version("rtmlib"),
         "onnxruntime": onnxruntime.__version__,
         "opencv": cv2.__version__,
-        "av": av.__version__,
+        # Which packages provide the onnxruntime and cv2 modules (both pairs share one folder).
         "onnxruntime_distributions": {name: _distribution_version(name) for name in ("onnxruntime", "onnxruntime-gpu")
                                       if _distribution_version(name) is not None},
         "opencv_distributions": {name: _distribution_version(name) for name in
                                  ("opencv-python", "opencv-contrib-python")},
-        "python": platform.python_version(),
-        "numpy": np.__version__,
-        "h5py": h5py.__version__,
-        "go2kin_core": {"version": go2kin_core.__version__, "commit": _git_commit()},
     }
 
 
@@ -435,17 +460,19 @@ def _run_s4(videos, output_dir, config, device, workers, video_hashes, resolve, 
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "records").mkdir()
 
-    run_id = started.strftime("%Y%m%dT%H%M%S")
+    run_id = started.strftime("%Y-%m-%dT%H-%M-%S")
     software = software_versions()
     warnings, qa, models_record, outputs = [], {}, {}, {}
     fingerprint_value = None
-    execution = {"device": device, "workers": workers, "start_method": "spawn", "providers": {}}
+    gpu, driver = gpu_info(device)
+    execution = {"device": device, "gpu": gpu, "driver": driver, "workers": workers, "start_method": "spawn",
+                 "providers": {}}
     hashes = {}
     try:
         hashes = dict(video_hashes) if video_hashes is not None else {c: sha256_file(p) for c, p in paths.items()}
         models = {"detector": resolve(parameters["detector_model"]["value"], "detector"),
                   "pose": resolve(parameters["pose_model"]["value"], "pose")}
-        models_record = {role: facts.data for role, (_, facts) in models.items()}
+        models_record = {role: {"facts_file": facts.facts_file, **facts.data} for role, (_, facts) in models.items()}
         pose_facts = models["pose"][1]
         keypoint_names = list(pose_facts.data["keypoint_names"]["value"])
         fingerprint_value = s4_fingerprint(hashes, parameters,
@@ -504,8 +531,8 @@ def _record(run_id, status, started, paths, hashes, outputs, parameters, models,
         started_at=started.isoformat(timespec="seconds"),
         finished_at=finished.isoformat(timespec="seconds"),
         duration_s=(finished - started).total_seconds(),
-        inputs={cam_id: {"file": paths[cam_id].name, "sha256": hashes[cam_id]}
-                for cam_id in paths if cam_id in hashes},
+        inputs={"videos": {cam_id: {"file": paths[cam_id].name, "sha256": hashes[cam_id]}
+                           for cam_id in paths if cam_id in hashes}},
         outputs=outputs,
         parameters=parameters,
         fingerprint=fingerprint_value,

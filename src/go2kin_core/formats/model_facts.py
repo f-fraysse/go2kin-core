@@ -20,6 +20,7 @@ record and are validated only as objects of {value, source}.
 import re
 from dataclasses import dataclass
 from importlib import resources
+from pathlib import Path
 
 from go2kin_core.formats._json import (
     DICT_SOURCE,
@@ -52,6 +53,7 @@ class ModelFacts:
     input_size : (width, height), pixels
     inputs, outputs : lists of {name, shape, dtype} as read from the ONNX graph
     data       : the whole validated dict, as stored (for the run record)
+    facts_file : name of the facts file it was read from, or None (built from a dict)
     """
 
     name: str
@@ -63,6 +65,7 @@ class ModelFacts:
     inputs: list
     outputs: list
     data: dict
+    facts_file: str | None = None
 
 
 def _check_value_source(value, source, field):
@@ -126,7 +129,9 @@ def model_facts_from_dict(d, source=DICT_SOURCE):
 
 def read_model_facts(path):
     """Read and validate a model facts file."""
-    return model_facts_from_dict(load_json(path), source=str(path))
+    facts = model_facts_from_dict(load_json(path), source=str(path))
+    facts.facts_file = Path(path).name
+    return facts
 
 
 def packaged_model_facts():

@@ -1,4 +1,5 @@
 import json
+import re
 
 import numpy as np
 import pytest
@@ -187,17 +188,19 @@ def test_parameters_rejected(config, match):
         s4_parameters(config)
 
 
-SOFTWARE = {"rtmlib": "0.0.16", "onnxruntime": "1.20.1", "opencv": "4.10.0", "av": "18.1.1",
-            "python": "3.11.9", "numpy": "2.4.6", "h5py": "3.16.0",
+SOFTWARE = {"go2kin_core": "0.1.0.dev0", "git_commit": "abc", "git_dirty": False,
+            "python": "3.11.9", "numpy": "2.4.6", "h5py": "3.16.0", "av": "18.1.1",
+            "rtmlib": "0.0.16", "onnxruntime": "1.20.1", "opencv": "4.10.0",
             "onnxruntime_distributions": {"onnxruntime-gpu": "1.20.1"},
-            "go2kin_core": {"version": "0.1.0.dev0", "commit": "abc"}}
+            "opencv_distributions": {"opencv-python": "4.10.0.84", "opencv-contrib-python": "4.11.0.86"}}
 
 
 def test_fingerprint_ignores_recorded_only_libraries_and_parameter_source():
     p = s4_parameters({})
     base = s4_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, SOFTWARE)
     other = dict(SOFTWARE, python="3.12.0", numpy="1.26.0", h5py="3.0.0",
-                 go2kin_core={"version": "9", "commit": "def"}, onnxruntime_distributions={"onnxruntime": "1.20.1"})
+                 go2kin_core="9", git_commit="def", git_dirty=True,
+                 onnxruntime_distributions={"onnxruntime": "1.20.1"}, opencv_distributions={})
     assert s4_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, other) == base
     user = {k: dict(v, source="user") for k, v in p.items()}
     assert s4_fingerprint({"cam01": "a" * 64}, user, {"detector": "1" * 64}, SOFTWARE) == base
@@ -234,13 +237,18 @@ def test_run_s4_round_trip_with_fakes(tiny_video, tmp_path):
     np.testing.assert_allclose(cam.bboxes[1], box_from_keypoints(raw0, BOX_EXPANSION), rtol=1e-6)
 
     back = read_run_record(out_dir / "records" / "s4.json")
-    assert back == record and back.status == "completed"
+    assert back == record and back.status == "completed" and back.stage == "S4"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}", back.run_id)
     assert back.fingerprint.startswith("sha256:")
-    assert back.inputs["cam01"]["file"] == "trial_cam01.mp4"
+    assert back.inputs["videos"]["cam01"]["file"] == "trial_cam01.mp4"
+    assert back.models["pose"]["facts_file"] == "pose.json" and back.models["pose"]["keypoint_set"] == "FAKE_3"
     assert back.outputs == {"pose2d": {"file": "pose2d.h5", "sha256": back.outputs["pose2d"]["sha256"]}}
     assert back.parameters["detection_interval"] == {"value": 2, "source": "user"}
     assert back.fixed["box_expansion"]["value"] == 1.25
     assert back.execution["device"] == "cpu" and back.execution["workers"] == 2
+    assert back.execution["gpu"] is None and back.execution["driver"] is None
+    assert back.execution["providers"]["cam01"] == {"detector": ["CPUExecutionProvider"],
+                                                    "pose": ["CPUExecutionProvider"]}
     assert back.software["onnxruntime_distributions"]
     assert set(back.software["opencv_distributions"]) == {"opencv-python", "opencv-contrib-python"}
     qa = back.qa["cam01"]
@@ -256,7 +264,7 @@ def test_run_s4_uses_given_video_hashes(tiny_video, tmp_path):
     videos = make_videos(tiny_video, tmp_path, n_frames=(3,))
     record = _run_s4(videos, tmp_path / "run", None, "cpu", 1, {"cam01": "f" * 64},
                      resolve=fakes.fake_resolve, build=fakes.fake_build)
-    assert record.inputs["cam01"]["sha256"] == "f" * 64
+    assert record.inputs["videos"]["cam01"]["sha256"] == "f" * 64
     assert read_pose2d(tmp_path / "run" / "pose2d.h5").cameras["cam01"].video_sha256 == "f" * 64
 
 
@@ -298,3 +306,7 @@ def test_run_s4_public_signature():
     params = inspect.signature(s4_pose2d.run_s4).parameters
     assert list(params) == ["videos", "output_dir", "config", "device", "workers", "video_hashes"]
     assert params["device"].default == "cuda" and params["workers"].default is None
+
+
+def test_gpu_info_on_cpu_is_null():
+    assert s4_pose2d.gpu_info("cpu") == (None, None)

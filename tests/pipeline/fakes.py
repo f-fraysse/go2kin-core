@@ -56,7 +56,7 @@ def fake_facts(role):
         data.update(keypoint_set="FAKE_3", keypoint_names={"value": list(NAMES), "source": "tests"})
     return ModelFacts(name=f"fake {role}", role=role, url=f"https://example.org/{role}.zip",
                       file=f"{role}.onnx", sha256=("1" if role == "detector" else "2") * 64,
-                      input_size=(64, 64), inputs=[], outputs=[], data=data)
+                      input_size=(64, 64), inputs=[], outputs=[], data=data, facts_file=f"{role}.json")
 
 
 def fake_resolve(url, role):

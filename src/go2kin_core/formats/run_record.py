@@ -9,7 +9,8 @@ kind "go2kin.run_record", schema_version "0.1". Top-level fields (all required, 
     status         "completed" or "failed"
     started_at, finished_at   ISO 8601 timestamps
     duration_s     number >= 0, seconds
-    inputs, outputs   objects: name -> {file, sha256}; file is a file name only (no folder),
+    inputs, outputs   objects: name -> {file, sha256}, or name -> group of such entries
+                      (e.g. inputs.videos.cam01); file is a file name only (no folder),
                       so the run folder stays relocatable
     parameters     object: name -> {value, source}; source "default" or "user"
     fixed          object (stage-specific: fixed values of the method, with their sources)
@@ -83,18 +84,28 @@ def _check_timestamp(value, source, name):
     return value
 
 
+def _check_file_entry(entry, source, prefix):
+    check_keys(entry, ("file", "sha256"), source, prefix + ".")
+    file = check_string(entry["file"], source, prefix + ".file")
+    if not file or "/" in file or "\\" in file:
+        fail(source, prefix + ".file", f"expected a file name without folder, got {file!r}")
+    sha = check_string(entry["sha256"], source, prefix + ".sha256")
+    if not SHA256_PATTERN.match(sha):
+        fail(source, prefix + ".sha256", "expected 64 lower-case hexadecimal characters")
+
+
 def _check_files(value, source, name):
+    """name -> {file, sha256}, or name -> {member -> {file, sha256}} (one level of grouping)."""
     check_object(value, source, name)
     for key, entry in value.items():
         prefix = f"{name}.{key}"
         check_object(entry, source, prefix)
-        check_keys(entry, ("file", "sha256"), source, prefix + ".")
-        file = check_string(entry["file"], source, prefix + ".file")
-        if not file or "/" in file or "\\" in file:
-            fail(source, prefix + ".file", f"expected a file name without folder, got {file!r}")
-        sha = check_string(entry["sha256"], source, prefix + ".sha256")
-        if not SHA256_PATTERN.match(sha):
-            fail(source, prefix + ".sha256", "expected 64 lower-case hexadecimal characters")
+        if "file" in entry or "sha256" in entry:
+            _check_file_entry(entry, source, prefix)
+            continue
+        for member, file_entry in entry.items():
+            check_object(file_entry, source, f"{prefix}.{member}")
+            _check_file_entry(file_entry, source, f"{prefix}.{member}")
     return value
 
 
