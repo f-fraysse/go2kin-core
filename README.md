@@ -1,3 +1,20 @@
 # go2kin-core
 
 go2kin-core (import name `go2kin_core`) is the processing core of [Go2Kin](https://github.com/f-fraysse/Go2Kin) v2, a multi-camera markerless motion capture pipeline: calibrated, synchronised GoPro videos in, 3D keypoints out. Its contract is files: every stage has a documented file format, a documented function signature, a run record and tests. OpenSim inverse kinematics lives in the separate go2kin-kinematics package. Status: experimental, under development.
+
+## Install
+
+In a Python 3.11 environment, from the repository folder:
+
+    pip install -e ".[dev]"
+
+This installs the CPU build of ONNX Runtime (`onnxruntime`), which rtmlib requires. It runs everywhere, including CI, but stage S4 (2D pose) with `device="cuda"` refuses to run on it.
+
+### GPU install
+
+On a machine with an NVIDIA GPU, replace the CPU build with the GPU build after the install above:
+
+    pip uninstall -y onnxruntime onnxruntime-gpu
+    pip install onnxruntime-gpu==1.20.1
+
+Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. 1.20.1 is the version Go2Kin v1 ran. S4 checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.

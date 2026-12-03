@@ -15,10 +15,16 @@ dependencies = [
     "numpy",
     "scipy",
     "av",
+    "h5py",
+    "rtmlib==0.0.16",  # the version v1 ran; brings onnxruntime (CPU) and OpenCV
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = [
+    "pytest",
+    "onnx",        # tools/read_onnx_facts.py only
+    "matplotlib",  # Part B comparison script only
+]
 
 [project.urls]
 Homepage = "https://github.com/f-fraysse/go2kin-core"
