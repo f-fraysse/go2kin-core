@@ -1,0 +1,74 @@
+"""Fake models for the S4 tests: no model file, no GPU, no network.
+
+Module-level, so that spawned worker processes can import them.
+"""
+
+from pathlib import Path
+
+import numpy as np
+
+from go2kin_core.formats.model_facts import ModelFacts
+
+K = 3
+NAMES = ["a", "b", "c"]
+LOW_SCORE_KEYPOINT = 1      # this keypoint gets score 0 and an invented raw location
+INVENTED_OFFSET = -100.0    # raw location of the low-score keypoint, relative to the box's x1, y1
+
+
+def fake_pose(frame, boxes):
+    """Keypoints along the box diagonal; keypoint 1 has score 0 and an invented location off the box."""
+    boxes = np.asarray(boxes, dtype=np.float64)
+    t = np.linspace(0.0, 1.0, K)[None, :, None]                                   # (1, K, 1)
+    keypoints = boxes[:, None, :2] + t * (boxes[:, None, 2:] - boxes[:, None, :2])  # (n, K, 2)
+    keypoints[:, LOW_SCORE_KEYPOINT] = boxes[:, :2] + INVENTED_OFFSET
+    scores = np.full((len(boxes), K), 0.9)
+    scores[:, LOW_SCORE_KEYPOINT] = 0.0
+    return keypoints, scores
+
+
+def frame_index(frame):
+    """Index of a frame of tests' tiny videos: pixel value (i * 20) % 256, after lossy coding."""
+    return int(round(float(np.mean(frame)) / 20.0))
+
+
+def fake_detector(frame):
+    """Frames 0, 3, 6, ... (index % 3 == 0): two boxes; 1, 4, 7: one box; 2, 5, 8: none."""
+    i = frame_index(frame)
+    all_boxes = np.array([[10.0 + i, 12.0, 30.0 + i, 40.0], [2.0, 3.0, 9.0, 20.0]], dtype=np.float32)
+    return all_boxes[: (2, 1, 0)[i % 3]]
+
+
+def failing_detector(frame):
+    raise RuntimeError("detector exploded")
+
+
+class FakeSession:
+    def __init__(self, providers):
+        self._providers = providers
+
+    def get_providers(self):
+        return list(self._providers)
+
+
+def fake_facts(role):
+    data = {"role": role}
+    if role == "pose":
+        data.update(keypoint_set="FAKE_3", keypoint_names={"value": list(NAMES), "source": "tests"})
+    return ModelFacts(name=f"fake {role}", role=role, url=f"https://example.org/{role}.zip",
+                      file=f"{role}.onnx", sha256=("1" if role == "detector" else "2") * 64,
+                      input_size=(64, 64), inputs=[], outputs=[], data=data)
+
+
+def fake_resolve(url, role):
+    return Path(f"C:/fake/{role}.onnx"), fake_facts(role)
+
+
+def fake_build(path, facts, device):
+    """Stands in for build_model in worker processes."""
+    model = fake_detector if facts.role == "detector" else fake_pose
+    return model, ["CPUExecutionProvider"]
+
+
+def fake_build_failing_detector(path, facts, device):
+    model = failing_detector if facts.role == "detector" else fake_pose
+    return model, ["CPUExecutionProvider"]
