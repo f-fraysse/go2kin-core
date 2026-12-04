@@ -15,5 +15,5 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: Test
-        # Regression tests skip themselves: GO2KIN_REGRESSION_DIR is unset here.
+        # Regression tests (i.e. reproducing results from v1) skip themselves: GO2KIN_REGRESSION_DIR is unset here.
         run: pytest
