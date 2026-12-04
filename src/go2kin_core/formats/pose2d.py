@@ -9,6 +9,7 @@ number of detections in any of its frames (may be 0), K = number of keypoints.
                  coordinates, cameras (camera IDs, one group each)
     <cam> attrs  image_size [width, height] px, fps (Hz, video header), n_frames (= F),
                  video_sha256, video_file (file name, no folder)
+
     n_detections     int32   (F,)         detections in frame f; slots 0 .. n-1 are filled
     keypoints        float32 (F, D, K, 2) x, y, pixels, original image
     keypoint_scores  float32 (F, D, K)    pose model confidence, as returned
@@ -36,6 +37,8 @@ from go2kin_core.formats._json import CAMERA_ID_PATTERN, SCHEMA_VERSION
 KIND = "go2kin.pose2d"
 COORDINATES = "pixels, original image, origin top-left, x right, y down"
 # Frames per HDF5 chunk; affects file size and access speed only, not values (pose2d format page, notes).
+# We use 256 based on h5py recommendations: "Chunk storage" 10 KiB - 1 MiB chunks
+# 256 frames of HALPE-26 keypoints (K = 26) is ~53 KB x D detections, so under 1 MiB as long as <19 detections per frame. Not benchmarked.
 CHUNK_FRAMES = 256
 # gzip level 1-9; affects file size and write time only, not values (pose2d format page, notes).
 GZIP_LEVEL = 4
