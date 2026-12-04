@@ -1,9 +1,15 @@
 """pose2d.h5: every person detection and its 2D keypoints, per camera and frame (stage S4 output).
 
 kind "go2kin.pose2d", schema_version "0.1". Format page: docs/formats/pose2d.md.
+One HDF5 group per camera ID. 
 
-One HDF5 group per camera ID. F = that camera's frame count, D = the largest
-number of detections in any of its frames (may be 0), K = number of keypoints.
+F = that camera's frame count, 
+D = the largest number of detections in ANY of its frames (may be 0),
+K = number of keypoints.
+
+Note about D: this is our choice; padding makes the arrays have fixed shape, which is easier to read and reason through.
+Gzip compresses the NaN padding anyway, so it costs little disk space.
+The other option is: each frame f stores only its own detections. But then every read has to go through offsets.
 
     root attrs   kind, schema_version, keypoint_set, keypoint_names (K strings),
                  coordinates, cameras (camera IDs, one group each)
@@ -17,8 +23,9 @@ number of detections in any of its frames (may be 0), K = number of keypoints.
     bbox_scores      float32 (F, D)       detector confidence (NaN in this version)
     bbox_source      int8    (F, D)       1 = detector, 0 = propagated from the previous frame
 
-Empty slots (index >= n_detections[f]) are NaN, and -1 in bbox_source. In a
-filled slot, a keypoint whose score is <= 0 has NaN coordinates: the caller
+Empty slots (index >= n_detections[f]) are NaN, and -1 in bbox_source.
+
+A keypoint with score <= 0 has NaN coordinates: the caller
 masks them before writing (rtmlib marks them with an invented location), and
 both the writer and the reader reject a file that breaks this rule.
 """
@@ -37,8 +44,8 @@ from go2kin_core.formats._json import CAMERA_ID_PATTERN, SCHEMA_VERSION
 KIND = "go2kin.pose2d"
 COORDINATES = "pixels, original image, origin top-left, x right, y down"
 # Frames per HDF5 chunk; affects file size and access speed only, not values (pose2d format page, notes).
-# We use 256 based on h5py recommendations: "Chunk storage" 10 KiB - 1 MiB chunks
-# 256 frames of HALPE-26 keypoints (K = 26) is ~53 KB x D detections, so under 1 MiB as long as <19 detections per frame. Not benchmarked.
+# We use 256 based on h5py recommendations: "Chunked storage" 10 KiB - 1 MiB chunks
+# 256 frames of HALPE_26 keypoints (K = 26) is ~52 KiB x D detections, so under 1 MiB as long as <20 detections per frame. Not benchmarked.
 CHUNK_FRAMES = 256
 # gzip level 1-9; affects file size and write time only, not values (pose2d format page, notes).
 GZIP_LEVEL = 4
@@ -59,7 +66,7 @@ _CAMERA_ATTRS = ("image_size", "fps", "n_frames", "video_sha256", "video_file")
 
 @dataclass(eq=False)
 class Pose2dCamera:
-    """One camera's detections and keypoints (arrays as in the module docstring).
+    """One camera's detections and keypoints (arrays as in the comment block at the top).
 
     image_size   : (width, height), pixels
     fps          : float, Hz, from the video header
