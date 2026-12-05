@@ -1,15 +1,7 @@
 """pose2d.h5: every person detection and its 2D keypoints, per camera and frame (stage S4 output).
 
 kind "go2kin.pose2d", schema_version "0.1". Format page: docs/formats/pose2d.md.
-One HDF5 group per camera ID. 
-
-F = that camera's frame count, 
-D = the largest number of detections in ANY of its frames (may be 0),
-K = number of keypoints.
-
-Note about D: this is our choice; padding makes the arrays have fixed shape, which is easier to read and reason through.
-Gzip compresses the NaN padding anyway, so it costs little disk space.
-The other option is: each frame f stores only its own detections. But then every read has to go through offsets.
+One HDF5 group per camera ID.
 
     root attrs   kind, schema_version, keypoint_set, keypoint_names (K strings),
                  coordinates, cameras (camera IDs, one group each)
@@ -23,11 +15,19 @@ The other option is: each frame f stores only its own detections. But then every
     bbox_scores      float32 (F, D)       detector confidence (NaN in this version)
     bbox_source      int8    (F, D)       1 = detector, 0 = propagated from the previous frame
 
+    F = that camera's frame count,
+    D = the largest number of detections in ANY of its frames (may be 0),
+    K = number of keypoints.
+
 Empty slots (index >= n_detections[f]) are NaN, and -1 in bbox_source.
 
 A keypoint with score <= 0 has NaN coordinates: the caller
 masks them before writing (rtmlib marks them with an invented location), and
 both the writer and the reader reject a file that breaks this rule.
+
+Note about D: this is our choice; padding makes the arrays have fixed shape, which is easier to read and reason through.
+Gzip compresses the NaN padding anyway, so it costs little disk space.
+The other option is: each frame f stores only its own detections. But then every read has to go through offsets.
 """
 
 import os
