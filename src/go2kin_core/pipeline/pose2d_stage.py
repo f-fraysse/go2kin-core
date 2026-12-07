@@ -384,8 +384,9 @@ def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_ha
     device       : "cuda" (default; raises if CUDA is not active) or "cpu"; recorded, not fingerprinted
     workers      : number of worker processes, one camera each at a time; default one per video
     video_hashes : optional dict camera ID -> SHA-256 of each video, to skip rehashing
-    returns      : the RunRecord written. If any camera fails: a "failed" record is written,
-                   no pose2d.h5, and the error is raised.
+    returns      : the RunRecord written. If the run fails (any camera, or any step after
+                   it, up to writing the record): a "failed" record is written, no
+                   pose2d.h5 is left, and the error is raised.
     """
     return _pose2d_run(videos, output_dir, config, device, workers, video_hashes,
                        resolve=resolve_model, build=build_model)
@@ -454,17 +455,20 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
                         cameras=cameras)
         write_pose2d(output_dir / OUTPUT_FILE, pose2d)
         outputs = {"pose2d": {"file": OUTPUT_FILE, "sha256": sha256_file(output_dir / OUTPUT_FILE)}}
-        status = "completed"
+        record = _record(run_id, "completed", started, paths, hashes, outputs, parameters, models_record, software,
+                         execution, fingerprint_value, warnings, qa)
+        write_run_record(output_dir / RECORD_FILE, record)
     except BaseException as exc:
         if not warnings:
             warnings.append(f"{type(exc).__name__}: {exc}")
+        # A failed run leaves no output beside its record. output_dir was empty on entry
+        # (checked above, before the try), so this file can only be this run's.
+        outputs = {}
+        (output_dir / OUTPUT_FILE).unlink(missing_ok=True)
         record = _record(run_id, "failed", started, paths, hashes, outputs, parameters, models_record, software,
                          execution, fingerprint_value, warnings, qa)
         write_run_record(output_dir / RECORD_FILE, record)
         raise
-    record = _record(run_id, status, started, paths, hashes, outputs, parameters, models_record, software,
-                     execution, fingerprint_value, warnings, qa)
-    write_run_record(output_dir / RECORD_FILE, record)
     return record
 
 

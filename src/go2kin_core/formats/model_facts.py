@@ -15,7 +15,7 @@ Top-level fields (all required, no others):
   url_source, file, sha256 (64 lower-case hex), input_size ({value: [width,
   height] px, source}), inputs and outputs (lists of {name, shape, dtype}, as
   read from the graph; a shape entry is an int or a symbolic dimension name).
-- detector: filtering (object).
+- detector: preprocessing, filtering (objects).
 - pose: preprocessing, decoding (objects), keypoint_set (string),
   keypoint_names ({value: list of strings, source}).
 The filtering, preprocessing and decoding objects are records for the run
@@ -44,7 +44,7 @@ SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _COMMON_KEYS = ("schema_version", "kind", "name", "role", "url", "url_source", "file", "sha256",
                 "input_size", "inputs", "outputs")
 _ROLE_KEYS = {
-    "detector": ("filtering",),
+    "detector": ("preprocessing", "filtering"),
     "pose": ("preprocessing", "decoding", "keypoint_set", "keypoint_names"),
 }
 
@@ -115,7 +115,7 @@ def model_facts_from_dict(d, source=DICT_SOURCE):
     inputs = _check_io(d["inputs"], source, "inputs")
     outputs = _check_io(d["outputs"], source, "outputs")
 
-    blocks = ("filtering",) if role == "detector" else ("preprocessing", "decoding")
+    blocks = ("preprocessing", "filtering") if role == "detector" else ("preprocessing", "decoding")
     for block in blocks:
         check_object(d[block], source, block)
         for key, entry in d[block].items():

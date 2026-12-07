@@ -2,7 +2,10 @@
 
 The folder is built with:
     python -m go2kin_core.adapters.v1 build-regression --v1-root <V1_ROOT> --out <REGRESSION_DIR> --cameras-json <...>
-The v1 sources are found through the absolute paths stored in each adapter_record.json.
+The v1 sources (calibration, trial.json) are found under GO2KIN_V1_ROOT (tests that read
+them skip when it is unset), from each trial's path in trials.json, relative to the v1
+root. The absolute paths stored in each adapter_record.json come from the machine that
+built the folder and are not used.
 """
 
 import json
@@ -19,8 +22,9 @@ from go2kin_core.methods.time import offsets_in_frames
 
 pytestmark = pytest.mark.regression
 
-TRIALS = [Path(t["path"]).name for t in
-          json.loads((Path(__file__).parent / "trials.json").read_text(encoding="utf-8"))["trials"]]
+TRIAL_PATHS = {Path(t["path"]).name: t["path"] for t in
+               json.loads((Path(__file__).parent / "trials.json").read_text(encoding="utf-8"))["trials"]}
+TRIALS = list(TRIAL_PATHS)
 
 
 def load(path):
@@ -39,6 +43,19 @@ def trial(request, regression_dir):
     return out, load(out / "adapter_record.json")
 
 
+def v1_trial_dir(v1_root, out):
+    """v1 folder of a converted trial: GO2KIN_V1_ROOT / its path in trials.json."""
+    return v1_root / TRIAL_PATHS[out.name]
+
+
+def v1_calibration_path(v1_root, out):
+    """v1 calibration of a trial: <project>/calibrations/<calibration_file>.json, where the trial
+    is <project>/sessions/<session>/<trial> (v1 layout, adapters/v1.py)."""
+    trial_dir = v1_trial_dir(v1_root, out)
+    name = load(trial_dir / "trial.json")["calibration_file"]
+    return trial_dir.parents[2] / "calibrations" / f"{name}.json"
+
+
 def test_every_file_passes_its_reader(trial):
     out, record = trial
     calib = read_calibration(out / "calibration.json")
@@ -52,9 +69,9 @@ def test_every_file_passes_its_reader(trial):
     assert list(calib.cameras) == list(record["cameras"]) == list(pinhole.cameras) == list(sync.offsets_s)
 
 
-def test_calibration_matches_v1_source(trial):
+def test_calibration_matches_v1_source(trial, v1_root):
     out, record = trial
-    v1 = load(record["source_calibration"])
+    v1 = load(v1_calibration_path(v1_root, out))
     calib = read_calibration(out / "calibration.json")
     pinhole = read_calibration(out / "calibration_pinhole.json")
     for cid, cam in calib.cameras.items():
@@ -71,14 +88,15 @@ def test_calibration_matches_v1_source(trial):
         assert np.array_equal(p.translation, cam.translation)
 
 
-def test_offsets_give_back_v1_frames(trial):
+def test_offsets_give_back_v1_frames(trial, request):
     out, record = trial
     sync = read_sync(out / "sync.json")
     if record["case"] != "new_sync":
         assert sync.method == "v1_trimmed"
         assert all(v == 0.0 for v in sync.offsets_s.values())
         return
-    v1_sync = load(record["source_trial_json"])["sync"]
+    v1_root = request.getfixturevalue("v1_root")  # only new-sync trials read v1 data
+    v1_sync = load(v1_trial_dir(v1_root, out) / "trial.json")["sync"]
     expected = {cid: v1_sync["offset_frames"][str(rec["v1_camera_number"])] for cid, rec in record["cameras"].items()}
     video_fps = {cid: rec["fps"] for cid, rec in record["cameras"].items()}
     assert offsets_in_frames(sync.offsets_s, video_fps) == expected

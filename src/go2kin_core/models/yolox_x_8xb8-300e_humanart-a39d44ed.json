@@ -45,6 +45,32 @@
       "dtype": "int64"
     }
   ],
+  "preprocessing": {
+    "resize": {
+      "value": "scaled by min(640 / height, 640 / width), keeping the aspect ratio, cv2.INTER_LINEAR; no resize when the frame is already 640 x 640",
+      "source": "rtmlib 0.0.16 tools/object_detection/yolox.py:84-86 (no resize), :96-102 (ratio and cv2.resize)"
+    },
+    "pad_value": {
+      "value": 114,
+      "source": "rtmlib 0.0.16 tools/object_detection/yolox.py:88-94 (640 x 640 canvas of 114, all channels)"
+    },
+    "pad_placement": {
+      "value": "resized frame at the top-left of the 640 x 640 canvas; padding on the right and bottom only",
+      "source": "rtmlib 0.0.16 tools/object_detection/yolox.py:103-105"
+    },
+    "normalisation": {
+      "value": "none (no mean subtraction, no division by a std)",
+      "source": "rtmlib 0.0.16 tools/object_detection/yolox.py:39-42 (YOLOX passes no mean or std to BaseTool), tools/base.py:51-52 and :115-116 (both default to None); YOLOX.preprocess, yolox.py:73-107, applies none"
+    },
+    "channel_order": {
+      "value": "BGR, the frame as given (Go2Kin decodes frames as bgr24); no channel conversion",
+      "source": "rtmlib 0.0.16 tools/object_detection/yolox.py:73-107 and tools/base.py:125-137 (no colour conversion; no cvtColor anywhere in rtmlib/tools)"
+    },
+    "value_range": {
+      "value": "raw 0 to 255, cast to float32, layout (1, 3, 640, 640)",
+      "source": "rtmlib 0.0.16 tools/base.py:135-137 (transpose to channels first, float32 cast, batch axis)"
+    }
+  },
   "filtering": {
     "nms_branch": {
       "value": "graph",

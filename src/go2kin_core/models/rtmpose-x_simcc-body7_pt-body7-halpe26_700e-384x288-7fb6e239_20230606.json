@@ -74,6 +74,18 @@
     "empty_box_list": {
       "value": "whole image used as one box",
       "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:25-26"
+    },
+    "channel_order": {
+      "value": "BGR: the crop of the frame as given (Go2Kin decodes frames as bgr24); no channel conversion",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:58-72 (crop and normalise only) and tools/pose_estimation/pre_processings.py:163 (cv2.warpAffine of the frame as given); no cvtColor anywhere in rtmlib/tools"
+    },
+    "export_to_rgb": {
+      "value": "the export's pipeline.json Normalize says to_rgb: true (the model was trained on RGB); v1 and v2 both feed BGR; recorded, not changed (TODO task 41)",
+      "source": "session 2b report (session2b_report.md), section 1, RTMPose-x pipeline.json; the export zip is not in rtmlib's cache"
+    },
+    "export_image_size_stale": {
+      "value": "pipeline.json image_size and detail.json input_shape say [192, 256]; the ONNX graph input is 384 x 288 (height x width), as in inputs above and input_size",
+      "source": "session 2b report (session2b_report.md), section 1, RTMPose-x stale metadata; the export zip is not in rtmlib's cache"
     }
   },
   "decoding": {

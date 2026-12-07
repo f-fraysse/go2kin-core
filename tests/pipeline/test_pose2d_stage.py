@@ -236,6 +236,26 @@ def test_pose2d_run_failing_detector_gives_failed_record(tiny_video, tmp_path):
     assert not (tmp_path / "run" / "pose2d.h5").exists()
 
 
+def test_pose2d_run_failure_after_write_leaves_record_only(tiny_video, tmp_path, monkeypatch):
+    videos = make_videos(tiny_video, tmp_path, n_frames=(3,))
+    out_dir = tmp_path / "run"
+
+    def hashing_fails(path):
+        # video_hashes is given, so only the output is hashed: pose2d.h5 must already exist here
+        assert (out_dir / "pose2d.h5").is_file()
+        raise OSError("hashing failed")
+
+    monkeypatch.setattr(pose2d_stage, "sha256_file", hashing_fails)
+    with pytest.raises(OSError, match="hashing failed"):
+        _pose2d_run(videos, out_dir, None, "cpu", 1, {"cam01": "f" * 64},
+                    resolve=fakes.fake_resolve, build=fakes.fake_build)
+    assert [p.name for p in out_dir.iterdir()] == ["records"]
+    assert [p.name for p in (out_dir / "records").iterdir()] == ["pose2d.json"]
+    record = read_run_record(out_dir / "records" / "pose2d.json")
+    assert record.status == "failed" and record.outputs == {}
+    assert record.warnings == ["OSError: hashing failed"]
+
+
 def test_pose2d_run_output_dir_must_be_empty(tiny_video, tmp_path):
     videos = make_videos(tiny_video, tmp_path, n_frames=(2,))
     (tmp_path / "run").mkdir()

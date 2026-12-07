@@ -16,7 +16,7 @@ dependencies = [
     "scipy",
     "av",
     "h5py",
-    "rtmlib==0.0.16",  # the version v1 ran; brings onnxruntime (CPU) and OpenCV
+    "rtmlib==0.0.16",  # v1 ran 0.0.15, which does not differ on the pose2d stage's path (session 2b); brings onnxruntime (CPU) and OpenCV
 ]
 
 [project.optional-dependencies]

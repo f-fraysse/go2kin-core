@@ -51,3 +51,16 @@ def regression_dir():
     if not path.is_dir():
         pytest.fail(f"GO2KIN_REGRESSION_DIR={value} is not a folder")
     return path
+
+
+@pytest.fixture
+def v1_root():
+    """Absolute path of the v1 source data (read only); skips if GO2KIN_V1_ROOT is unset."""
+    value = os.environ.get("GO2KIN_V1_ROOT")
+    if not value:
+        pytest.skip("GO2KIN_V1_ROOT is not set (root of the v1 source data, needed to read "
+                    "the v1 calibration and trial.json)")
+    path = Path(value).resolve()
+    if not path.is_dir():
+        pytest.fail(f"GO2KIN_V1_ROOT={value} is not a folder")
+    return path

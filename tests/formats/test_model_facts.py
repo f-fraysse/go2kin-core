@@ -37,6 +37,28 @@ def test_detector_facts_filtering():
     assert filtering["graph_max_boxes"]["value"] == 100
 
 
+def test_detector_facts_preprocessing():
+    pre = find_model_facts(DETECTOR_SHA).data["preprocessing"]
+    assert pre["pad_value"]["value"] == 114
+    assert pre["channel_order"]["value"].startswith("BGR")
+    assert pre["normalisation"]["value"].startswith("none")
+    assert all(entry["source"] for entry in pre.values())
+
+
+def test_pose_facts_channel_order_and_export_notes():
+    pre = find_model_facts(POSE_SHA).data["preprocessing"]
+    assert pre["channel_order"]["value"].startswith("BGR")
+    assert "to_rgb: true" in pre["export_to_rgb"]["value"]
+    assert "[192, 256]" in pre["export_image_size_stale"]["value"]
+
+
+def test_rejects_detector_without_preprocessing():
+    d = _detector_dict()
+    del d["preprocessing"]
+    with pytest.raises(ValueError, match="preprocessing: missing required field"):
+        model_facts_from_dict(d)
+
+
 def test_find_by_hash():
     assert find_model_facts(DETECTOR_SHA).role == "detector"
     assert find_model_facts(POSE_SHA).role == "pose"
