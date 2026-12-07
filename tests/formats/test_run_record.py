@@ -15,7 +15,7 @@ SHA = "cd" * 32
 
 def make_record(**changes):
     fields = dict(
-        stage="s4",
+        stage="pose2d",
         spec_version="0.1",
         run_id="20261203T101500",
         status="completed",
@@ -41,9 +41,9 @@ def make_record(**changes):
 
 def test_round_trip(tmp_path):
     record = make_record()
-    write_run_record(tmp_path / "s4.json", record)
-    assert read_run_record(tmp_path / "s4.json") == record
-    data = json.loads((tmp_path / "s4.json").read_text(encoding="utf-8"))
+    write_run_record(tmp_path / "pose2d.json", record)
+    assert read_run_record(tmp_path / "pose2d.json") == record
+    data = json.loads((tmp_path / "pose2d.json").read_text(encoding="utf-8"))
     assert data["kind"] == "go2kin.run_record" and data["schema_version"] == "0.1"
     assert list(data)[:6] == ["schema_version", "kind", "stage", "spec_version", "run_id", "status"]
 

@@ -1,4 +1,4 @@
-"""Compare an S4 run (pose2d.h5) with Go2Kin v1's 2D output (Pose2Sim OpenPose-style JSON).
+"""Compare a pose2d run (pose2d.h5) with Go2Kin v1's 2D output (Pose2Sim OpenPose-style JSON).
 
 For each trial in <regression dir>/regression_index.json (or those named with --trials):
 
@@ -8,11 +8,11 @@ For each trial in <regression dir>/regression_index.json (or those named with --
   v1_processed_dir taken relative to the index's v1_root, joined to --v1-root (the index
   holds paths from the machine that built it). _GP{n} maps to a camera ID through
   adapter_record.json's v1_camera_number. Any other layout, or a frame count that differs
-  from the S4 run, stops the tool.
+  from the pose2d run, stops the tool.
 - v1 detection: a person with at least one keypoint that is finite with score > 0. Persons
   with no such keypoint (Pose2Sim's all-NaN placeholders: sorting slots, exception
   frames) are counted separately and are not detections.
-- Valid keypoint: v2 coordinates not NaN (S4 masks scores <= 0); v1 finite with score > 0.
+- Valid keypoint: v2 coordinates not NaN (the pose2d stage masks scores <= 0); v1 finite with score > 0.
 - Distance statistics (median / p95 / max per keypoint) are given twice: over all keypoints
   valid in both, and over those with score >= HIGH_SCORE in both v1 and v2 (reporting only;
   nothing is filtered in the data).
@@ -31,7 +31,7 @@ For each trial in <regression dir>/regression_index.json (or those named with --
   v2 detections of the frame: "low_score" (mean keypoint score <= 0.5, dropped by
   Pose2Sim), "nms" (removed by its pose-level NMS), otherwise "other". The number of
   matched v2 detections that this simulation would drop is reported as a sanity check.
-- Trials whose v1 Config.toml [pose] settings differ from the S4 run (models or
+- Trials whose v1 Config.toml [pose] settings differ from the pose2d run (models or
   detection frequency) are labelled and reported in their own section.
 
 Writes to <out>/<trial>/: <cam>.csv (one row per matched pair, plus one row per frame
@@ -39,8 +39,8 @@ without pairs), <cam>_unmatched.csv, <cam>_distance.png, keypoints.csv (per came
 keypoint), summary.csv and summary.md; and <out>/summary.md over all trials.
 
 Regression tooling, not part of the package. Usage (go2kin-core env):
-    python tools/compare_s4_v1.py --regression-dir <dir> --v1-root <v1_source> --run-id s4_interval4
-        --out <compare dir>/s4_v1_vs_v2 [--trials walk_001 ...]
+    python tools/pose2d_compare_v1.py --regression-dir <dir> --v1-root <v1_source> --run-id pose2d_interval4
+        --out <compare dir>/pose2d_v1_vs_v2 [--trials walk_001 ...]
 """
 
 import argparse
@@ -55,7 +55,7 @@ import matplotlib
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from go2kin_core.formats.pose2d import read_pose2d
+from go2kin_core.formats.pose2d_formats import read_pose2d
 from go2kin_core.formats.run_record import read_run_record
 
 matplotlib.use("Agg")
@@ -69,7 +69,7 @@ MATCH_THRESHOLD_PX = 100.0
 # on tiny pixel differences (SimCC peak flips). Set with Francois, Part B, 4 Dec 2026.
 HIGH_SCORE = 0.5
 FALLBACK_LABELS_FILE = "fallback_check.csv"
-# v1 settings S4 reproduces; a trial whose v1 [pose] differs is reported separately.
+# v1 settings the pose2d stage reproduces; a trial whose v1 [pose] differs is reported separately.
 # Pose2Sim's post-processing of rtmlib's output, re-implemented only to classify unmatched v2
 # detections: average_likelihood_threshold_pose in every trial's Config.toml [pose], and the
 # pose-level NMS IoU hardcoded in Pose2Sim poseEstimation.py:372.
@@ -104,7 +104,7 @@ def v1_pose_settings(processed_dir):
 
 
 def setting_label(pose_settings, detection_interval):
-    """None if v1 ran what S4 ran (models and detection interval), else a label."""
+    """None if v1 ran what the pose2d stage ran (models and detection interval), else a label."""
     if pose_settings.get("mode") != V1_PERFORMANCE["mode"]:
         return MODEL_LABELS.get(pose_settings.get("mode"), f"different models (v1 mode {pose_settings.get('mode')!r})")
     if pose_settings.get("pose_model") != V1_PERFORMANCE["pose_model"]:
@@ -198,7 +198,7 @@ def pose2sim_kept(keypoints, scores, image_size):
     unmatched v2 detections; Pose2Sim poseEstimation.py:361-373, common.py:1408 bbox_xyxy_compute,
     rtmlib object_detection/post_processings.py:4 nms).
 
-    keypoints : float (n, K, 2) pixels (NaN where S4 masked a score <= 0)
+    keypoints : float (n, K, 2) pixels (NaN where the pose2d stage masked a score <= 0)
     scores    : float (n, K)
     returns   : (below, suppressed) bool (n,): mean score <= POSE2SIM_MEAN_SCORE, or removed by NMS
     """
@@ -429,7 +429,7 @@ def compare_trial(regression_dir, index, trial, v1_root, run_id, out_dir):
     trial_dir = regression_dir / trial
     record = load_json(trial_dir / "adapter_record.json")
     run_dir = trial_dir / "runs" / run_id
-    run = read_run_record(run_dir / "records" / "s4.json")
+    run = read_run_record(run_dir / "records" / "pose2d.json")
     if run.status != "completed":
         raise ValueError(f"{trial}: run {run_id} status {run.status}")
     detection_interval = run.parameters["detection_interval"]["value"]
@@ -477,12 +477,12 @@ def compare_trial(regression_dir, index, trial, v1_root, run_id, out_dir):
     write_csv(trial_out / "summary.csv", summary_rows)
     write_csv(trial_out / "keypoints.csv", keypoint_rows)
     differing = {k: v for k, v in settings.items()}
-    text = [f"# {trial}: S4 run {run_id} vs v1", "",
+    text = [f"# {trial}: pose2d run {run_id} vs v1", "",
             f"- v1 output: {processed / 'pose'}",
             f"- v1 [pose] mode {settings.get('mode')!r}, det_frequency {settings.get('det_frequency')}; "
-            f"S4 detection_interval {detection_interval}",
+            f"pose2d detection_interval {detection_interval}",
             f"- comparison: {label or 'same models and detection interval'}",
-            f"- S4 run duration {run.duration_s:.1f} s, workers {run.execution.get('workers')}",
+            f"- pose2d run duration {run.duration_s:.1f} s, workers {run.execution.get('workers')}",
             f"- match threshold {MATCH_THRESHOLD_PX} px; fallback labels from "
             f"{FALLBACK_LABELS_FILE if labels else 'none (candidates unchecked)'}", "",
             markdown_table(summary_rows), ""]
@@ -493,7 +493,7 @@ def compare_trial(regression_dir, index, trial, v1_root, run_id, out_dir):
 def write_overall(out_dir, results, run_id):
     same = [r for r in results if r["label"] is None]
     other = [r for r in results if r["label"] is not None]
-    lines = [f"# S4 run {run_id} vs v1: all trials", "",
+    lines = [f"# pose2d run {run_id} vs v1: all trials", "",
              f"Match threshold {MATCH_THRESHOLD_PX} px (this tool only). Whole-image fallback = unmatched v1 "
              "detection on a frame where v2 has none, reproduced by rerunning RTMPose on the whole image "
              f"({FALLBACK_LABELS_FILE}). Unmatched v2 classes follow a re-implementation of Pose2Sim's "
@@ -514,7 +514,7 @@ def main(argv=None):
     parser.add_argument("--regression-dir", required=True, type=Path)
     parser.add_argument("--v1-root", required=True, type=Path, help="local copy of v1_source")
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--out", required=True, type=Path, help="output folder, e.g. <compare dir>/s4_v1_vs_v2")
+    parser.add_argument("--out", required=True, type=Path, help="output folder, e.g. <compare dir>/pose2d_v1_vs_v2")
     parser.add_argument("--trials", nargs="+")
     args = parser.parse_args(argv)
     regression_dir = args.regression_dir.resolve()

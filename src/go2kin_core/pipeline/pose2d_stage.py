@@ -1,4 +1,4 @@
-"""Stage S4: person detection and 2D pose, every camera, every frame -> pose2d.h5 + records/s4.json.
+"""The pose2d stage: person detection and 2D pose, every camera, every frame -> pose2d.h5 + records/pose2d.json.
 
 Replicates Go2Kin v1: YOLOX-x HumanArt detector and RTMPose-x HALPE_26 run through
 plain rtmlib 0.0.16 (the models of rtmlib's BodyWithFeet "performance" mode). Go2Kin
@@ -7,7 +7,7 @@ reordered or silently dropped: every box the detector returns gets a pose, in th
 detector's order. Between detection frames, boxes are rebuilt from the previous
 frame's keypoints exactly as PoseTracker's no-tracking branch does.
 
-Entry point: run_s4(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
+Entry point: pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
 """
 
 import importlib.metadata
@@ -15,7 +15,6 @@ import platform
 import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
 from datetime import datetime
 from multiprocessing import get_context
 from pathlib import Path
@@ -27,16 +26,16 @@ import go2kin_core
 from go2kin_core.formats._json import CAMERA_ID_PATTERN
 from go2kin_core.formats.hashing import sha256_file
 from go2kin_core.formats.model_facts import find_model_facts
-from go2kin_core.formats.pose2d import SHA256_PATTERN, Pose2d, Pose2dCamera, write_pose2d
+from go2kin_core.formats.pose2d_formats import SHA256_PATTERN, Pose2d, Pose2dCamera, write_pose2d
 from go2kin_core.formats.run_record import RunRecord, write_run_record
 from go2kin_core.formats.video import read_video_info
-from go2kin_core.methods.boxes import box_from_keypoints
+from go2kin_core.methods.pose2d_methods import FramePoses, estimate_poses  # noqa: F401 (FramePoses: pad_detections input)
 from go2kin_core.pipeline.fingerprint import fingerprint
 
-STAGE = "S4"
+STAGE = "pose2d"
 SPEC_VERSION = "0.1"
 OUTPUT_FILE = "pose2d.h5"
-RECORD_FILE = "records/s4.json"
+RECORD_FILE = "records/pose2d.json"
 
 # --- Method parameters (config) and their defaults ------------------------------------------
 # Frames; detector run on every frame, so no box is propagated: session 2 spec and pose2d format page.
@@ -69,70 +68,8 @@ FINGERPRINT_LIBRARIES = ("rtmlib", "onnxruntime", "opencv", "av")
 
 
 # ---------------------------------------------------------------------------------------------
-# The frame loop
+# Frame results to the pose2d.h5 layout (the frame loop is methods/pose2d_methods.py)
 # ---------------------------------------------------------------------------------------------
-
-@dataclass
-class FramePoses:
-    """Detections of one frame, as the models returned them.
-
-    boxes       : float (n, 4), boxes the pose model ran on, x1, y1, x2, y2, pixels
-    bbox_source : 1 = boxes from the detector, 0 = propagated from the previous frame
-    keypoints   : float (n, K, 2), pixels, raw (low-score keypoints keep rtmlib's invented location)
-    scores      : float (n, K), pose model confidences
-    """
-
-    boxes: np.ndarray
-    bbox_source: int
-    keypoints: np.ndarray
-    scores: np.ndarray
-
-
-def estimate_poses(frames, detector, pose_model, detection_interval, box_expansion):
-    """Detection and 2D pose for every frame of one video (ours; reproduces rtmlib 0.0.16
-    PoseTracker's no-tracking branch, tools/solution/pose_tracker.py:223-258, without its
-    detector-exception swallowing).
-
-    frames             : iterable of uint8 (H, W, 3) BGR images, in frame order
-    detector           : callable frame -> float (n, 4) boxes x1, y1, x2, y2 (pixels); n may be 0
-    pose_model         : callable (frame, boxes) -> keypoints float (n, K, 2) pixels, scores float (n, K)
-    detection_interval : int >= 1; the detector runs on frames 0, N, 2N, ...
-    box_expansion      : float, enlargement of propagated boxes about their centre
-    returns            : list of FramePoses, one per frame
-
-    Frame i: on a detection frame the detector gives the boxes (bbox_source 1); otherwise
-    each box is box_from_keypoints of the previous frame's raw keypoints (bbox_source 0).
-    With no box, the pose model is not called (rtmlib's RTMPose would then run on the
-    whole image). Slots keep the detector's order, then the previous frame's order.
-    """
-    if isinstance(detection_interval, bool) or not isinstance(detection_interval, int) or detection_interval < 1:
-        raise ValueError(f"detection_interval must be an integer >= 1, got {detection_interval!r}")
-    results = []
-    previous_keypoints = np.zeros((0, 0, 2))
-    for i, frame in enumerate(frames):
-        if i % detection_interval == 0:
-            boxes = detector(frame)                   # passed on unchanged, as rtmlib does
-            bbox_source = 1
-        elif len(previous_keypoints) > 0:
-            boxes = box_from_keypoints(previous_keypoints, box_expansion)
-            bbox_source = 0
-        else:
-            boxes = np.zeros((0, 4))
-            bbox_source = 0
-
-        if len(boxes) == 0:
-            keypoints, scores = np.zeros((0, 0, 2)), np.zeros((0, 0))
-        else:
-            keypoints, scores = pose_model(frame, boxes)
-            keypoints, scores = np.asarray(keypoints), np.asarray(scores)
-            if keypoints.shape[0] != len(boxes) or scores.shape[0] != len(boxes):
-                raise ValueError(f"frame {i}: the pose model returned {keypoints.shape[0]} poses "
-                                 f"for {len(boxes)} boxes")
-        results.append(FramePoses(boxes=np.asarray(boxes).reshape(len(boxes), 4), bbox_source=bbox_source,
-                                  keypoints=keypoints, scores=scores))
-        previous_keypoints = keypoints                # raw, as rtmlib propagates them
-    return results
-
 
 def pad_detections(frames, n_keypoints):
     """Padded arrays of the pose2d.h5 layout from per-frame results (ours).
@@ -293,20 +230,20 @@ def _now():
     return datetime.now().astimezone()
 
 
-def s4_parameters(config):
+def pose2d_parameters(config):
     """Validate the config dict; returns {name: {"value", "source"}} with source "default" or "user"."""
     config = {} if config is None else dict(config)
     unknown = sorted(set(config) - set(PARAMETER_DEFAULTS))
     if unknown:
-        raise ValueError(f"S4 config: unknown keys {unknown} (allowed: {sorted(PARAMETER_DEFAULTS)})")
+        raise ValueError(f"pose2d config: unknown keys {unknown} (allowed: {sorted(PARAMETER_DEFAULTS)})")
     parameters = {name: {"value": config.get(name, default), "source": "user" if name in config else "default"}
                   for name, default in PARAMETER_DEFAULTS.items()}
     interval = parameters["detection_interval"]["value"]
     if isinstance(interval, bool) or not isinstance(interval, int) or interval < 1:
-        raise ValueError(f"S4 config: detection_interval must be an integer >= 1, got {interval!r}")
+        raise ValueError(f"pose2d config: detection_interval must be an integer >= 1, got {interval!r}")
     for name in ("detector_model", "pose_model"):
         if not isinstance(parameters[name]["value"], str) or not parameters[name]["value"]:
-            raise ValueError(f"S4 config: {name} must be a non-empty string (model URL)")
+            raise ValueError(f"pose2d config: {name} must be a non-empty string (model URL)")
     return parameters
 
 
@@ -376,8 +313,8 @@ def software_versions():
     }
 
 
-def s4_fingerprint(video_hashes, parameters, model_hashes, software):
-    """Fingerprint of an S4 run: parameter values (not their source) and FINGERPRINT_LIBRARIES only."""
+def pose2d_fingerprint(video_hashes, parameters, model_hashes, software):
+    """Fingerprint of a pose2d run: parameter values (not their source) and FINGERPRINT_LIBRARIES only."""
     return fingerprint(
         input_hashes=dict(video_hashes),
         parameters={name: p["value"] for name, p in parameters.items()},
@@ -406,31 +343,31 @@ def camera_qa(arrays, elapsed_s):
 
 def _check_videos(videos, video_hashes):
     if not videos:
-        raise ValueError("S4: no videos")
+        raise ValueError("pose2d: no videos")
     paths = {}
     for cam_id, path in videos.items():
         if not isinstance(cam_id, str) or not CAMERA_ID_PATTERN.match(cam_id):
-            raise ValueError(f"S4: camera ID {cam_id!r} does not match ^cam\\d{{2}}$")
+            raise ValueError(f"pose2d: camera ID {cam_id!r} does not match ^cam\\d{{2}}$")
         path = Path(path)
         if not path.is_absolute():
-            raise ValueError(f"S4: {cam_id}: video path must be absolute, got {path}")
+            raise ValueError(f"pose2d: {cam_id}: video path must be absolute, got {path}")
         if not path.is_file():
-            raise ValueError(f"S4: {cam_id}: video {path} not found")
+            raise ValueError(f"pose2d: {cam_id}: video {path} not found")
         paths[cam_id] = path
     if video_hashes is not None:
         if set(video_hashes) != set(videos):
-            raise ValueError(f"S4: video_hashes has cameras {sorted(video_hashes)}, videos has {sorted(videos)}")
+            raise ValueError(f"pose2d: video_hashes has cameras {sorted(video_hashes)}, videos has {sorted(videos)}")
         for cam_id, value in video_hashes.items():
             if not isinstance(value, str) or not SHA256_PATTERN.match(value):
-                raise ValueError(f"S4: video_hashes[{cam_id!r}] is not 64 lower-case hexadecimal characters")
+                raise ValueError(f"pose2d: video_hashes[{cam_id!r}] is not 64 lower-case hexadecimal characters")
     return paths
 
 
-def run_s4(videos, output_dir, config, device="cuda", workers=None, video_hashes=None):
-    """Run stage S4: detection and 2D pose on every frame of every camera.
+def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None):
+    """Run the pose2d stage: detection and 2D pose on every frame of every camera.
 
     videos       : dict camera ID -> absolute path of the video
-    output_dir   : folder that does not exist or is empty; S4 writes pose2d.h5 and records/s4.json there
+    output_dir   : folder that does not exist or is empty; the stage writes pose2d.h5 and records/pose2d.json there
     config       : dict with any of detection_interval (default 1), detector_model, pose_model
                    (model URLs, default the models v1 ran); None = all defaults
     device       : "cuda" (default; raises if CUDA is not active) or "cpu"; recorded, not fingerprinted
@@ -439,24 +376,24 @@ def run_s4(videos, output_dir, config, device="cuda", workers=None, video_hashes
     returns      : the RunRecord written. If any camera fails: a "failed" record is written,
                    no pose2d.h5, and the error is raised.
     """
-    return _run_s4(videos, output_dir, config, device, workers, video_hashes,
-                   resolve=resolve_model, build=build_model)
+    return _pose2d_run(videos, output_dir, config, device, workers, video_hashes,
+                       resolve=resolve_model, build=build_model)
 
 
-def _run_s4(videos, output_dir, config, device, workers, video_hashes, resolve, build):
-    """run_s4 with the model resolver and builder as arguments (tests pass fakes)."""
+def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resolve, build):
+    """pose2d_run with the model resolver and builder as arguments (tests pass fakes)."""
     started = _now()
     output_dir = Path(output_dir)
     if not output_dir.is_absolute():
-        raise ValueError(f"S4: output_dir must be absolute, got {output_dir}")
+        raise ValueError(f"pose2d: output_dir must be absolute, got {output_dir}")
     if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
-        raise ValueError(f"S4: output_dir {output_dir} exists and is not an empty folder")
-    parameters = s4_parameters(config)
+        raise ValueError(f"pose2d: output_dir {output_dir} exists and is not an empty folder")
+    parameters = pose2d_parameters(config)
     paths = _check_videos(videos, video_hashes)
     if workers is None:
         workers = len(paths)
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-        raise ValueError(f"S4: workers must be an integer >= 1, got {workers!r}")
+        raise ValueError(f"pose2d: workers must be an integer >= 1, got {workers!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "records").mkdir()
 
@@ -475,8 +412,8 @@ def _run_s4(videos, output_dir, config, device, workers, video_hashes, resolve, 
         models_record = {role: {"facts_file": facts.facts_file, **facts.data} for role, (_, facts) in models.items()}
         pose_facts = models["pose"][1]
         keypoint_names = list(pose_facts.data["keypoint_names"]["value"])
-        fingerprint_value = s4_fingerprint(hashes, parameters,
-                                           {role: facts.sha256 for role, (_, facts) in models.items()}, software)
+        fingerprint_value = pose2d_fingerprint(hashes, parameters,
+                                               {role: facts.sha256 for role, (_, facts) in models.items()}, software)
 
         results, errors = {}, {}
         with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
@@ -492,7 +429,7 @@ def _run_s4(videos, output_dir, config, device, workers, video_hashes, resolve, 
             warnings.append(f"{cam_id}: {type(exc).__name__}: {exc}")
         if errors:
             first = next(iter(errors.values()))
-            raise RuntimeError(f"S4 failed for {sorted(errors)}: " + "; ".join(warnings)) from first
+            raise RuntimeError(f"pose2d failed for {sorted(errors)}: " + "; ".join(warnings)) from first
 
         cameras = {}
         for cam_id, result in results.items():

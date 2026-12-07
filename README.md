@@ -8,7 +8,7 @@ In a Python 3.11 environment, from the repository folder:
 
     pip install -e ".[dev]"
 
-This installs the CPU build of ONNX Runtime (`onnxruntime`), which rtmlib requires. It runs everywhere, including CI, but stage S4 (2D pose) with `device="cuda"` refuses to run on it.
+This installs the CPU build of ONNX Runtime (`onnxruntime`), which rtmlib requires. It runs everywhere, including CI, but the pose2d stage (2D pose) with `device="cuda"` refuses to run on it.
 
 ### GPU install
 
@@ -17,4 +17,4 @@ On a machine with an NVIDIA GPU, replace the CPU build with the GPU build after 
     pip uninstall -y onnxruntime onnxruntime-gpu
     pip install onnxruntime-gpu==1.20.1
 
-Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. 1.20.1 is the version Go2Kin v1 ran. S4 checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.
+Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. 1.20.1 is the version Go2Kin v1 ran. The pose2d stage checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.

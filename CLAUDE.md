@@ -76,6 +76,9 @@ Example of the wanted layer-1 style:
 
 ## Rules
 
+- Stages are named by what they produce (`pose2d`), never by number.
+- A stage's files and code are named `<stage_name>_<what>` (`pose2d_stage.py`, `pose2d_run`); no file is named after a stage alone.
+- Test files are named `test_<module>.py`, after the module they test.
 - Absolute paths everywhere; never `os.chdir`; never find files by filename conventions (the v1 adapter is the one exception, documented there).
 - Never modify input files. Raw videos are never cropped or re-encoded.
 - No PyTorch. Inference (later) goes through ONNX Runtime.

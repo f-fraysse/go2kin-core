@@ -2,7 +2,7 @@ import h5py
 import numpy as np
 import pytest
 
-from go2kin_core.formats.pose2d import (
+from go2kin_core.formats.pose2d_formats import (
     COORDINATES,
     KIND,
     Pose2d,

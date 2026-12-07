@@ -3,7 +3,7 @@
 kind "go2kin.run_record", schema_version "0.1". Top-level fields (all required, no others):
 
     schema_version, kind
-    stage          string, e.g. "s4"
+    stage          string, e.g. "pose2d"
     spec_version   string, version of the stage's method specification
     run_id         string
     status         "completed" or "failed"

@@ -1,13 +1,13 @@
-# pose2d.h5 format (stage S4 output), schema_version 0.1
+# pose2d.h5 format (output of the pose2d stage), schema_version 0.1
 
 ## Purpose
 
-Stage S4 (detection and 2D pose) writes one `pose2d.h5` per run. It holds every person detection and its 2D pose in every frame of every camera, as the detector (YOLOX-x) and the pose model (RTMPose-x, HALPE_26) produced them. S5 (cross-view association) reads it.
+The pose2d stage (detection and 2D pose) writes one `pose2d.h5` per run. It holds every person detection and its 2D pose in every frame of every camera, as the detector (YOLOX-x) and the pose model (RTMPose-x, HALPE_26) produced them. Association (cross-view association) reads it.
 
 The file holds raw model output only:
 
-- **No identities.** A detection is not yet a person; S5 assigns identities.
-- **No filtering.** S4 adds no filter of its own: nothing is removed for low score, small size or overlap (P2). The one exception is inside the detector: YOLOX's score threshold and its non-maximum suppression (NMS) of overlapping boxes are part of how it produces boxes, and their values go in the run record. RTMPose returns all K keypoints for every box it is given. Any further threshold is applied later and recorded there.
+- **No identities.** A detection is not yet a person; association assigns identities.
+- **No filtering.** The pose2d stage adds no filter of its own: nothing is removed for low score, small size or overlap (P2). The one exception is inside the detector: YOLOX's score threshold and its non-maximum suppression (NMS) of overlapping boxes are part of how it produces boxes, and their values go in the run record. RTMPose returns all K keypoints for every box it is given. Any further threshold is applied later and recorded there.
 - **No sync.** Each camera keeps its own frame numbers; offsets from `sync.json` are applied downstream.
 - **No undistortion.** Coordinates are in the original image.
 - **No provenance beyond the essentials.** Models, hashes, parameters and software versions go in the stage's JSON run record, next to this file.
@@ -61,7 +61,7 @@ Datasets are chunked along frames and gzip-compressed, so the NaN padding costs 
 
 ## Rules
 
-**Detection slots, not persons.** The second axis indexes detections within a frame. Slot order carries no meaning, and slot 2 in frame f is unrelated to slot 2 in frame f+1. Identities across frames and cameras come from S5. Within frame f, slots `0 … n_detections[f] - 1` are filled and the rest are padding.
+**Detection slots, not persons.** The second axis indexes detections within a frame. Slot order carries no meaning, and slot 2 in frame f is unrelated to slot 2 in frame f+1. Identities across frames and cameras come from association. Within frame f, slots `0 … n_detections[f] - 1` are filled and the rest are padding.
 
 **Empty frames.** A frame with no detection has `n_detections[f] = 0` and every slot empty (NaN, `bbox_source` = -1). Every frame of the video has an entry.
 
@@ -69,7 +69,7 @@ Datasets are chunked along frames and gzip-compressed, so the NaN padding costs 
 
 **Nothing is clipped or filtered.** Boxes and keypoints may extend beyond the image. Small boxes, overlapping detections and low scores are all kept.
 
-**Keypoints with a score of 0 or less.** rtmlib marks them by setting their location to -1 before rescaling to image pixels, which turns them into a plausible-looking point near the top-left of the box. S4 sets their coordinates to NaN just before writing and keeps their score, so no invented point reaches the file. The writer and the reader both reject a file in which such a keypoint has coordinates.
+**Keypoints with a score of 0 or less.** rtmlib marks them by setting their location to -1 before rescaling to image pixels, which turns them into a plausible-looking point near the top-left of the box. The pose2d stage sets their coordinates to NaN just before writing and keeps their score, so no invented point reaches the file. The writer and the reader both reject a file in which such a keypoint has coordinates.
 
 **Scores.**
 

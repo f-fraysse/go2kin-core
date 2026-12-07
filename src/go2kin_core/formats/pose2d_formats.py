@@ -1,4 +1,4 @@
-"""pose2d.h5: every person detection and its 2D keypoints, per camera and frame (stage S4 output).
+"""pose2d.h5: every person detection and its 2D keypoints, per camera and frame (output of the pose2d stage).
 
 kind "go2kin.pose2d", schema_version "0.1". Format page: docs/formats/pose2d.md.
 One HDF5 group per camera ID.

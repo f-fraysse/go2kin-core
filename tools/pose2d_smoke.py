@@ -1,10 +1,10 @@
-"""CPU smoke test of S4 with the real models, on the first frames of each camera of one trial.
+"""CPU smoke test of the pose2d stage with the real models, on the first frames of each camera of one trial.
 
-Loads both models through S4's normal loader (rtmlib download_checkpoint, facts file
+Loads both models through the stage's normal loader (rtmlib download_checkpoint, facts file
 found by SHA-256, session shape check) on the CPU, runs estimate_poses on the first
 N frames of every camera, masks low-score keypoints, writes pose2d.h5 with
 write_pose2d to a temporary folder, reads it back with read_pose2d, and prints per
-camera the detections per frame and the mean keypoint score. run_s4's orchestration
+camera the detections per frame and the mean keypoint score. pose2d_run's orchestration
 (workers, run record) is covered by the unit tests; this checks only that the real
 models, the facts files and the writer work together.
 
@@ -12,7 +12,7 @@ The trial folder is one converted by the v1 adapter: the videos and their SHA-25
 are taken from its adapter_record.json.
 
 Usage (go2kin-core env):
-    python tools/smoke_s4.py --trial-dir <regression dir>/P01_test_new_sync [--frames 20]
+    python tools/pose2d_smoke.py --trial-dir <regression dir>/P01_test_new_sync [--frames 20]
 """
 
 import argparse
@@ -25,14 +25,14 @@ from pathlib import Path
 
 import numpy as np
 
-from go2kin_core.formats.pose2d import Pose2d, Pose2dCamera, read_pose2d, write_pose2d
+from go2kin_core.formats.pose2d_formats import Pose2d, Pose2dCamera, read_pose2d, write_pose2d
 from go2kin_core.formats.video import read_video_info
-from go2kin_core.pipeline.s4_pose2d import (
+from go2kin_core.methods.pose2d_methods import estimate_poses
+from go2kin_core.pipeline.pose2d_stage import (
     BOX_EXPANSION,
     DEFAULT_DETECTION_INTERVAL,
     DEFAULT_DETECTOR_MODEL,
     DEFAULT_POSE_MODEL,
-    estimate_poses,
     load_model,
     mask_low_score_keypoints,
     pad_detections,

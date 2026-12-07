@@ -1,4 +1,4 @@
-"""Fake models for the S4 tests: no model file, no GPU, no network.
+"""Fake models for the pose2d tests: no model file, no GPU, no network.
 
 Module-level, so that spawned worker processes can import them.
 """
@@ -72,3 +72,33 @@ def fake_build(path, facts, device):
 def fake_build_failing_detector(path, facts, device):
     model = failing_detector if facts.role == "detector" else fake_pose
     return model, ["CPUExecutionProvider"]
+
+
+class Recorder:
+    """Detector and pose model fakes that record their calls; frame i is a (4, 4, 3) image filled with i."""
+
+    def __init__(self, boxes_per_frame):
+        self.boxes_per_frame = boxes_per_frame  # frame index -> list of boxes the detector returns
+        self.detector_frames = []
+        self.pose_calls = []                    # (frame index, boxes)
+        self.pose_outputs = {}                  # frame index -> raw keypoints returned
+
+    def detector(self, frame):
+        i = int(frame[0, 0, 0])
+        self.detector_frames.append(i)
+        return np.array(self.boxes_per_frame.get(i, []), dtype=np.float32).reshape(-1, 4)
+
+    def pose(self, frame, boxes):
+        i = int(frame[0, 0, 0])
+        assert len(boxes) > 0, "pose model called with no box"
+        self.pose_calls.append((i, np.array(boxes)))
+        keypoints, scores = fake_pose(frame, boxes)
+        self.pose_outputs[i] = keypoints
+        return keypoints, scores
+
+
+def frames(n):
+    return (np.full((4, 4, 3), i, dtype=np.uint8) for i in range(n))
+
+
+TWO_BOXES = [[10, 10, 50, 90], [100, 20, 140, 60]]

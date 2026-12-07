@@ -4,7 +4,7 @@ This is mostly a "one-off" for us to:
 1. test that go2kin-core reproduces V1's results as we build it,
 2. convert our trials recorded under V1 (videos, calibration, sync) into go2kin-core input files.
 
-After the above are done, it can be removed, as well as tests/adapters/test_v1.py, tests/regression/, and the tools/*_s4_* scripts that read its output.
+After the above are done, it can be removed, as well as tests/adapters/test_v1.py, tests/regression/, and the tools/pose2d_* scripts that read its output.
 
 --
 Writes, into an output folder:
