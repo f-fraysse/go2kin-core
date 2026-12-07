@@ -25,7 +25,3 @@ htmlcov/
 v2_converted/
 regression_output/
 regression_data/
-
-# Under review by Francois before they are committed
-docs/formats/
-docs/parameters.md
