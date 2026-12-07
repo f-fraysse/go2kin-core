@@ -1,5 +1,10 @@
 """Model facts files: what go2kin-core knows about each ONNX model it runs.
 
+Does not read the model directly. Reads a JSON facts file matched to the model by its hash.
+
+The facts were read from the ONNX graph by tools/read_onnx_facts.py (hashes, inputs/outputs,
+the detector's NMS) and from the rtmlib 0.0.16 source.
+
 kind "go2kin.model_facts", schema_version "0.1". One file per model file, in the
 package folder go2kin_core/models/, named after the model file (.onnx -> .json).
 The facts were read from the ONNX graph by tools/read_onnx_facts.py and from the

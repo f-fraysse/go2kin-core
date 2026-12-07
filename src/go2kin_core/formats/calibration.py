@@ -49,8 +49,8 @@ MODEL_COEFFICIENTS = {
 # Number of values in `distortions` for each model (pinhole keeps 5 zeros).
 MODEL_N_DISTORTIONS = {"brown_conrady": 5, "pinhole": 5, "kannala_brandt": 4}
 
-# Unitless; largest |det(R) - 1| and ||R^T R - I|| accepted for a rotation matrix:
-# well above float64 round-off of a stored 3x3 matrix, far below any real non-rotation (session 1 spec).
+# Verifying that rotation matrices are indeed rotations: |det(R) - 1| <= tolerance, and ||R^T R - I|| <= tolerance. 
+# Unitless, well above float64 round-off of a stored 3x3 matrix, far below any real non-rotation (session 1 spec).
 ROTATION_TOLERANCE = 1e-6
 
 _TOP_KEYS = ("schema_version", "kind", "convention", "created_by", "created_at",
