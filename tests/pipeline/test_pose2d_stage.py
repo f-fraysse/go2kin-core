@@ -128,6 +128,30 @@ def test_pose2d_fingerprint_ignores_recorded_only_libraries_and_parameter_source
     assert pose2d_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, changed) != base
 
 
+MODEL_HASHES = {"detector": "1" * 64, "pose": "2" * 64}
+
+
+def test_pose2d_fingerprint_ignores_model_urls():
+    p = pose2d_parameters({})
+    moved = pose2d_parameters({"detector_model": "https://example.org/weights/det.zip",
+                               "pose_model": "https://example.org/weights/pose.zip"})
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, moved, MODEL_HASHES, SOFTWARE)
+            == pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE))
+
+
+def test_pose2d_fingerprint_follows_model_hashes():
+    p = pose2d_parameters({})
+    other = dict(MODEL_HASHES, pose="3" * 64)
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, other, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE))
+
+
+def test_pose2d_fingerprint_follows_detection_interval():
+    one, four = pose2d_parameters({"detection_interval": 1}), pose2d_parameters({"detection_interval": 4})
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, one, MODEL_HASHES, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, four, MODEL_HASHES, SOFTWARE))
+
+
 # --- the whole stage, with fakes in spawned workers -----------------------------------------------
 
 def make_videos(tiny_video, tmp_path, n_frames=(9, 7)):

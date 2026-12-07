@@ -4,7 +4,9 @@ Two runs with the same fingerprint used the same input files, parameter values,
 method specification, model files and result-affecting library versions, so
 they are expected to give the same output. What only describes how a run was
 executed (device, workers, Python, NumPy, h5py, go2kin_core version) is
-recorded in the run record but never enters the fingerprint.
+recorded in the run record but never enters the fingerprint. Neither do
+parameters that only say where a model file is found (its URL): the model
+file's hash stands for them. Each stage names those it leaves out.
 """
 
 import hashlib

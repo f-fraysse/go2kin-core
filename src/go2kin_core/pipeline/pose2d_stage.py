@@ -7,6 +7,10 @@ reordered or silently dropped: every box the detector returns gets a pose, in th
 detector's order. Between detection frames, boxes are rebuilt from the previous
 frame's keypoints exactly as PoseTracker's no-tracking branch does.
 
+Fingerprint (pose2d_fingerprint): video hashes, parameter values except the model URLs
+(FINGERPRINT_EXCLUDED_PARAMETERS), SPEC_VERSION, model file hashes and
+FINGERPRINT_LIBRARIES versions.
+
 Entry point: pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
 """
 
@@ -65,6 +69,11 @@ FIXED = {
 # Libraries whose version can change the result: in the fingerprint. Everything else in
 # `software` (Python, NumPy, h5py, go2kin_core) is recorded only.
 FINGERPRINT_LIBRARIES = ("rtmlib", "onnxruntime", "opencv", "av")
+
+# Parameters left out of the fingerprint: model locations (URLs). The SHA-256 of each model
+# file, in the fingerprint, already says which model ran; a URL would change the fingerprint
+# when the same files are served from another address (self-hosted weights, TODO task 19).
+FINGERPRINT_EXCLUDED_PARAMETERS = ("detector_model", "pose_model")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -314,10 +323,12 @@ def software_versions():
 
 
 def pose2d_fingerprint(video_hashes, parameters, model_hashes, software):
-    """Fingerprint of a pose2d run: parameter values (not their source) and FINGERPRINT_LIBRARIES only."""
+    """Fingerprint of a pose2d run: parameter values (not their source) except
+    FINGERPRINT_EXCLUDED_PARAMETERS, model file hashes, and FINGERPRINT_LIBRARIES only."""
     return fingerprint(
         input_hashes=dict(video_hashes),
-        parameters={name: p["value"] for name, p in parameters.items()},
+        parameters={name: p["value"] for name, p in parameters.items()
+                    if name not in FINGERPRINT_EXCLUDED_PARAMETERS},
         spec_version=SPEC_VERSION,
         model_hashes=dict(model_hashes),
         library_versions={name: software[name] for name in FINGERPRINT_LIBRARIES},
