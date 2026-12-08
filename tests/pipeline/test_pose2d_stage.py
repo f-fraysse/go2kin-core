@@ -1,5 +1,4 @@
 import json
-import re
 
 import numpy as np
 import pytest
@@ -191,7 +190,7 @@ def test_pose2d_run_round_trip_with_fakes(tiny_video, tmp_path):
 
     back = read_run_record(out_dir / "records" / "pose2d.json")
     assert back == record and back.status == "completed" and back.stage == "pose2d"
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}", back.run_id)
+    assert back.run_id == "run"                          # the run ID is the folder's name
     assert back.fingerprint.startswith("sha256:")
     assert back.inputs["videos"]["cam01"]["file"] == "trial_cam01.mp4"
     assert back.models["pose"]["facts_file"] == "pose.json" and back.models["pose"]["keypoint_set"] == "FAKE_3"
@@ -286,12 +285,31 @@ def test_pose2d_run_failure_after_write_leaves_record_only(tiny_video, tmp_path,
     assert record.warnings == ["OSError: hashing failed"]
 
 
-def test_pose2d_run_output_dir_must_be_empty(tiny_video, tmp_path):
+def test_pose2d_run_in_a_folder_that_holds_other_files(tiny_video, tmp_path):
     videos = make_videos(tiny_video, tmp_path, n_frames=(2,))
-    (tmp_path / "run").mkdir()
-    (tmp_path / "run" / "old.txt").write_text("x")
-    with pytest.raises(ValueError, match="not an empty folder"):
-        _pose2d_run(videos, tmp_path / "run", None, "cpu", 1, None, resolve=fakes.fake_resolve, build=fakes.fake_build)
+    out_dir = tmp_path / "2026-12-09T14-05-12"
+    (out_dir / "inputs").mkdir(parents=True)
+    (out_dir / "inputs" / "calibration.json").write_text("{}")
+    (out_dir / "records").mkdir()
+    (out_dir / "records" / "other.json").write_text("{}")
+    record = _pose2d_run(videos, out_dir, None, "cpu", 1, None, resolve=fakes.fake_resolve, build=fakes.fake_build)
+    assert record.status == "completed" and record.run_id == "2026-12-09T14-05-12"
+    assert (out_dir / "inputs" / "calibration.json").read_text() == "{}"
+    assert sorted(p.name for p in (out_dir / "records").iterdir()) == ["other.json", "pose2d.json"]
+
+
+@pytest.mark.parametrize("existing", [["pose2d.h5"], ["records/pose2d.json"], ["pose2d.h5", "records/pose2d.json"]])
+def test_pose2d_run_refuses_its_own_existing_files(tiny_video, tmp_path, existing):
+    videos = make_videos(tiny_video, tmp_path, n_frames=(2,))
+    out_dir = tmp_path / "run"
+    (out_dir / "records").mkdir(parents=True)
+    for name in existing:
+        (out_dir / name).write_bytes(b"earlier")
+    with pytest.raises(ValueError, match="already exists; not overwriting"):
+        _pose2d_run(videos, out_dir, None, "cpu", 1, None, resolve=fakes.fake_resolve, build=fakes.fake_build)
+    for name in existing:
+        assert (out_dir / name).read_bytes() == b"earlier"
+    assert sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()) == sorted(existing)
 
 
 def test_pose2d_run_public_signature():

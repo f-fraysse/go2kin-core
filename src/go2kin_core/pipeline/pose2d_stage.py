@@ -359,7 +359,9 @@ def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_ha
     """Run the pose2d stage: detection and 2D pose on every frame of every camera.
 
     videos       : dict camera ID -> absolute path of the video
-    output_dir   : folder that does not exist or is empty; the stage writes pose2d.h5 and records/pose2d.json there
+    output_dir   : absolute path of the run folder, created if missing; its name is the record's run_id. The stage
+                   writes pose2d.h5 and records/pose2d.json there, and refuses if either already exists; other
+                   files in the folder are left alone
     config       : dict with any of detection_interval (default 1), detector_model, pose_model
                    (model URLs, default the models v1 ran); None = all defaults
     device       : "cuda" (default; raises if CUDA is not active) or "cpu"; recorded, not fingerprinted
@@ -379,8 +381,11 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
     output_dir = Path(output_dir)
     if not output_dir.is_absolute():
         raise ValueError(f"pose2d: output_dir must be absolute, got {output_dir}")
-    if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
-        raise ValueError(f"pose2d: output_dir {output_dir} exists and is not an empty folder")
+    if output_dir.exists() and not output_dir.is_dir():
+        raise ValueError(f"pose2d: output_dir {output_dir} exists and is not a folder")
+    for name in (OUTPUT_FILE, RECORD_FILE):
+        if (output_dir / name).exists():
+            raise ValueError(f"pose2d: {output_dir / name} already exists; not overwriting")
     parameters = pose2d_parameters(config)
     paths = _check_videos(videos, video_hashes)
     if workers is None:
@@ -388,9 +393,9 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
         raise ValueError(f"pose2d: workers must be an integer >= 1, got {workers!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "records").mkdir()
+    (output_dir / "records").mkdir(exist_ok=True)
 
-    run_id = started.strftime("%Y-%m-%dT%H-%M-%S")
+    run_id = output_dir.name                        # the run ID is the name of the run folder
     software = software_versions()
     warnings, qa, models_record, outputs = [], {}, {}, {}
     fingerprint_value = None
@@ -442,7 +447,7 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
     except BaseException as exc:
         if not warnings:
             warnings.append(f"{type(exc).__name__}: {exc}")
-        # A failed run leaves no output beside its record. output_dir was empty on entry
+        # A failed run leaves no output beside its record. pose2d.h5 did not exist on entry
         # (checked above, before the try), so this file can only be this run's.
         outputs = {}
         (output_dir / OUTPUT_FILE).unlink(missing_ok=True)
