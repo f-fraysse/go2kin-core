@@ -26,7 +26,7 @@ Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (`subje
 - Vectorised code keeps shapes in comments and still maps line by line to the maths.
 - Write the clearest version first. Optimise only where profiling shows a stage is too slow.
 - I/O and orchestration code (layers 2, 3) may be more engineered, but stays readable.
-- Every numeric default carries its reason where it is defined (P14): a one-line comment with its unit and either a citation or `ours, empirical` naming the benchmark or test that set it. "Standard" or "typical" alone is not a reason. The same value, unit and reason go in the parameters table, `docs/parameters.md` (create it with the first default); changing a default updates that row in the same commit, with the date and the reason. Not this: `window_size = 7  # no unit, no source`.
+- Every numeric default carries its reason where it is defined (P14), in `pipeline/method_parameters.py`: a one-line comment with its unit and either a citation or `ours, empirical` naming the benchmark or test that set it. "Standard" or "typical" alone is not a reason. The same value, unit and reason go in the parameters table, `docs/parameters.md` (create it with the first default); changing a default updates that row in the same commit, with the date and the reason. Not this: `window_size = 7  # no unit, no source`.
 
 Example of the wanted layer-1 style:
 

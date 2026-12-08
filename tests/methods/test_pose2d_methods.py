@@ -3,9 +3,11 @@ import pytest
 
 from go2kin_core.methods.boxes import box_from_keypoints
 from go2kin_core.methods.pose2d_methods import estimate_poses
-from go2kin_core.pipeline.pose2d_stage import BOX_EXPANSION
+from go2kin_core.pipeline.method_parameters import FIXED
 from tests.pipeline import fakes
 from tests.pipeline.fakes import TWO_BOXES, Recorder, frames
+
+BOX_EXPANSION = FIXED["pose2d"]["box_expansion"]["value"]
 
 
 def test_detector_runs_only_every_n_frames():

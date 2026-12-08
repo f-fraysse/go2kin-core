@@ -9,8 +9,8 @@ from go2kin_core.formats.run_record import read_run_record
 from go2kin_core.methods.boxes import box_from_keypoints
 from go2kin_core.methods.pose2d_methods import estimate_poses
 from go2kin_core.pipeline import pose2d_stage
+from go2kin_core.pipeline.method_parameters import FIXED
 from go2kin_core.pipeline.pose2d_stage import (
-    BOX_EXPANSION,
     _pose2d_run,
     check_providers,
     check_session_shapes,
@@ -21,6 +21,8 @@ from go2kin_core.pipeline.pose2d_stage import (
 )
 from tests.pipeline import fakes
 from tests.pipeline.fakes import TWO_BOXES, Recorder, frames
+
+BOX_EXPANSION = FIXED["pose2d"]["box_expansion"]["value"]
 
 
 def test_pad_detections_bbox_source_and_n_detections():
@@ -146,6 +148,13 @@ def test_pose2d_fingerprint_follows_model_hashes():
             != pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE))
 
 
+def test_pose2d_fingerprint_value_pinned():
+    # Value computed on the session-3a code (commit 1e19fb8): moving the defaults must not change it.
+    p = pose2d_parameters({})
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE)
+            == "sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54")
+
+
 def test_pose2d_fingerprint_follows_detection_interval():
     one, four = pose2d_parameters({"detection_interval": 1}), pose2d_parameters({"detection_interval": 4})
     assert (pose2d_fingerprint({"cam01": "a" * 64}, one, MODEL_HASHES, SOFTWARE)
@@ -202,6 +211,27 @@ def test_pose2d_run_round_trip_with_fakes(tiny_video, tmp_path):
     assert qa["mean_keypoint_score"] == pytest.approx(0.6)
     assert back.qa["cam02"]["frames"] == 7
     assert sorted(p.name for p in out_dir.iterdir()) == ["pose2d.h5", "records"]
+
+
+def test_pose2d_run_record_parameters_and_fixed_pinned(tiny_video, tmp_path):
+    # Record content of the session-3a code (commit 1e19fb8): moving the defaults must not change it.
+    videos = make_videos(tiny_video, tmp_path, n_frames=(3,))
+    record = _pose2d_run(videos, tmp_path / "run", {"detection_interval": 4}, "cpu", 1, {"cam01": "f" * 64},
+                         resolve=fakes.fake_resolve, build=fakes.fake_build)
+    assert record.parameters == {
+        "detection_interval": {"value": 4, "source": "user"},
+        "detector_model": {"value": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
+                                    "yolox_x_8xb8-300e_humanart-a39d44ed.zip", "source": "default"},
+        "pose_model": {"value": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
+                                "rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.zip",
+                       "source": "default"},
+    }
+    assert record.fixed == {
+        "box_expansion": {
+            "value": 1.25,
+            "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
+        },
+    }
 
 
 def test_pose2d_run_uses_given_video_hashes(tiny_video, tmp_path):

@@ -28,11 +28,8 @@ import numpy as np
 from go2kin_core.formats.pose2d_formats import Pose2d, Pose2dCamera, read_pose2d, write_pose2d
 from go2kin_core.formats.video import read_video_info
 from go2kin_core.methods.pose2d_methods import estimate_poses
+from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
 from go2kin_core.pipeline.pose2d_stage import (
-    BOX_EXPANSION,
-    DEFAULT_DETECTION_INTERVAL,
-    DEFAULT_DETECTOR_MODEL,
-    DEFAULT_POSE_MODEL,
     load_model,
     mask_low_score_keypoints,
     pad_detections,
@@ -48,8 +45,9 @@ def main(argv=None):
     trial_dir = args.trial_dir.resolve()
     record = json.loads((trial_dir / "adapter_record.json").read_text(encoding="utf-8"))
 
-    detector, det_providers, det_facts = load_model(DEFAULT_DETECTOR_MODEL, "detector", "cpu")
-    pose_model, pose_providers, pose_facts = load_model(DEFAULT_POSE_MODEL, "pose", "cpu")
+    defaults = DEFAULTS["pose2d"]
+    detector, det_providers, det_facts = load_model(defaults["detector_model"], "detector", "cpu")
+    pose_model, pose_providers, pose_facts = load_model(defaults["pose_model"], "pose", "cpu")
     print(f"detector: {det_facts.file} sha256 {det_facts.sha256[:12]}... providers {det_providers}")
     print(f"pose:     {pose_facts.file} sha256 {pose_facts.sha256[:12]}... providers {pose_providers}")
     names = pose_facts.data["keypoint_names"]["value"]
@@ -60,7 +58,7 @@ def main(argv=None):
         info = read_video_info(video)
         start = time.perf_counter()
         frames = estimate_poses(itertools.islice(read_frames(video), args.frames), detector, pose_model,
-                                DEFAULT_DETECTION_INTERVAL, BOX_EXPANSION)
+                                defaults["detection_interval"], FIXED["pose2d"]["box_expansion"]["value"])
         elapsed = time.perf_counter() - start
         arrays = pad_detections(frames, len(names))
         arrays["keypoints"] = mask_low_score_keypoints(arrays["keypoints"], arrays["keypoint_scores"])

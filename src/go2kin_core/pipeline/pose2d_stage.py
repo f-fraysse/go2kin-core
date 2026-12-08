@@ -35,36 +35,15 @@ from go2kin_core.formats.run_record import RunRecord, write_run_record
 from go2kin_core.formats.video import read_video_info
 from go2kin_core.methods.pose2d_methods import estimate_poses
 from go2kin_core.pipeline.fingerprint import fingerprint
+from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
 
 STAGE = "pose2d"
 SPEC_VERSION = "0.1"
 OUTPUT_FILE = "pose2d.h5"
 RECORD_FILE = "records/pose2d.json"
 
-# --- Method parameters (config) and their defaults ------------------------------------------
-# Frames; detector run on every frame, so no box is propagated: session 2 spec and pose2d format page.
-DEFAULT_DETECTION_INTERVAL = 1
-# The detector and pose model v1 ran: rtmlib 0.0.16 tools/solution/body_with_feet.py:57 and :60.
-DEFAULT_DETECTOR_MODEL = ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
-                          "yolox_x_8xb8-300e_humanart-a39d44ed.zip")
-DEFAULT_POSE_MODEL = ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
-                      "rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.zip")
-PARAMETER_DEFAULTS = {
-    "detection_interval": DEFAULT_DETECTION_INTERVAL,
-    "detector_model": DEFAULT_DETECTOR_MODEL,
-    "pose_model": DEFAULT_POSE_MODEL,
-}
-
-# --- Fixed values -------------------------------------------------------------------------
-# Unitless; propagated box = keypoint box enlarged 1.25x about its centre:
-# rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked.
-BOX_EXPANSION = 1.25
-FIXED = {
-    "box_expansion": {
-        "value": BOX_EXPANSION,
-        "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
-    },
-}
+# Method parameters (defaults) and fixed values: DEFAULTS[STAGE] and FIXED[STAGE], in
+# pipeline/method_parameters.py.
 
 # Libraries whose version can change the result: in the fingerprint. Everything else in
 # `software` (Python, NumPy, h5py, go2kin_core) is recorded only.
@@ -220,7 +199,8 @@ def _process_camera(video, detection_interval, models, n_keypoints, device, buil
     detector, detector_providers = build(*models["detector"], device)
     pose_model, pose_providers = build(*models["pose"], device)
     start = time.perf_counter()
-    frames = estimate_poses(read_frames(video), detector, pose_model, detection_interval, BOX_EXPANSION)
+    frames = estimate_poses(read_frames(video), detector, pose_model, detection_interval,
+                            FIXED[STAGE]["box_expansion"]["value"])
     elapsed = time.perf_counter() - start
     return {
         "arrays": pad_detections(frames, n_keypoints),
@@ -242,11 +222,12 @@ def _now():
 def pose2d_parameters(config):
     """Validate the config dict; returns {name: {"value", "source"}} with source "default" or "user"."""
     config = {} if config is None else dict(config)
-    unknown = sorted(set(config) - set(PARAMETER_DEFAULTS))
+    defaults = DEFAULTS[STAGE]
+    unknown = sorted(set(config) - set(defaults))
     if unknown:
-        raise ValueError(f"pose2d config: unknown keys {unknown} (allowed: {sorted(PARAMETER_DEFAULTS)})")
+        raise ValueError(f"pose2d config: unknown keys {unknown} (allowed: {sorted(defaults)})")
     parameters = {name: {"value": config.get(name, default), "source": "user" if name in config else "default"}
-                  for name, default in PARAMETER_DEFAULTS.items()}
+                  for name, default in defaults.items()}
     interval = parameters["detection_interval"]["value"]
     if isinstance(interval, bool) or not isinstance(interval, int) or interval < 1:
         raise ValueError(f"pose2d config: detection_interval must be an integer >= 1, got {interval!r}")
@@ -488,7 +469,7 @@ def _record(run_id, status, started, paths, hashes, outputs, parameters, models,
         outputs=outputs,
         parameters=parameters,
         fingerprint=fingerprint_value,
-        fixed=FIXED,
+        fixed=FIXED[STAGE],
         models=models,
         software=software,
         execution=execution,
