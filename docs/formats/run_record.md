@@ -69,9 +69,9 @@ Python, with go2kin-core:
 ```python
 from go2kin_core.formats.run_record import read_run_record
  
-record = read_run_record(r"D:\data\P01\runs\pose2d_interval4\records\pose2d.json")
+record = read_run_record(r"D:\data\P01\runs\pose2d_interval1\records\pose2d.json")
 record.status                                     # "completed"
-record.parameters["detection_interval"]           # {"value": 4, "source": "user"}
+record.parameters["detection_interval"]           # {"value": 1, "source": "user"}
 record.outputs["pose2d"]["sha256"]
 ```
  
@@ -81,7 +81,7 @@ MATLAB:
  
 ```matlab
 r = jsondecode(fileread('pose2d.json'));
-r.parameters.detection_interval.value     % 4
+r.parameters.detection_interval.value     % 1
 r.qa.cam01.mean_keypoint_score
 ```
  
