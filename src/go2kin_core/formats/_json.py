@@ -19,10 +19,13 @@ CAMERA_ID_PATTERN = re.compile(r"^cam\d{2}$")
 DICT_SOURCE = "<dict>"  # source label used when validating an in-memory dict
 
 
-def load_json(path):
-    """Read a JSON file (UTF-8) and return the parsed value."""
+def load_json(path, object_pairs_hook=None):
+    """Read a JSON file (UTF-8) and return the parsed value.
+
+    object_pairs_hook : optional, passed to json.load (e.g. to reject repeated keys)
+    """
     with open(Path(path), encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=object_pairs_hook)
 
 
 def write_json_atomic(path, data):
