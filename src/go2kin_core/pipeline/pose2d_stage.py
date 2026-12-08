@@ -33,7 +33,7 @@ from go2kin_core.formats.model_facts import find_model_facts
 from go2kin_core.formats.pose2d_formats import SHA256_PATTERN, Pose2d, Pose2dCamera, write_pose2d
 from go2kin_core.formats.run_record import RunRecord, write_run_record
 from go2kin_core.formats.video import read_video_info
-from go2kin_core.methods.pose2d_methods import FramePoses, estimate_poses  # noqa: F401 (FramePoses: pad_detections input)
+from go2kin_core.methods.pose2d_methods import estimate_poses
 from go2kin_core.pipeline.fingerprint import fingerprint
 
 STAGE = "pose2d"
