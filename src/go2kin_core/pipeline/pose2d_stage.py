@@ -9,7 +9,7 @@ frame's keypoints exactly as PoseTracker's no-tracking branch does.
 
 Fingerprint (pose2d_fingerprint): video hashes, parameter values except the model URLs
 (FINGERPRINT_EXCLUDED_PARAMETERS), SPEC_VERSION, model file hashes and
-FINGERPRINT_LIBRARIES versions.
+FINGERPRINT_LIBRARIES versions. pose2d_run_fingerprint gives it without running the stage.
 
 Entry point: pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
 """
@@ -355,6 +355,41 @@ def _check_videos(videos, video_hashes):
     return paths
 
 
+def _video_hashes(paths, video_hashes):
+    """The given video hashes, or the SHA-256 of each video file."""
+    return dict(video_hashes) if video_hashes is not None else {c: sha256_file(p) for c, p in paths.items()}
+
+
+def _fingerprint_and_models(hashes, parameters, software, resolve):
+    """Resolve both models and compute the fingerprint; used by the run and by pose2d_run_fingerprint alike.
+
+    returns : (fingerprint, {"detector": (path, facts), "pose": (path, facts)})
+    """
+    models = {"detector": resolve(parameters["detector_model"]["value"], "detector"),
+              "pose": resolve(parameters["pose_model"]["value"], "pose")}
+    value = pose2d_fingerprint(hashes, parameters, {role: facts.sha256 for role, (_, facts) in models.items()},
+                               software)
+    return value, models
+
+
+def pose2d_run_fingerprint(videos, output_dir, config, video_hashes=None):
+    """The fingerprint pose2d_run would record for these arguments, without running the stage.
+
+    Resolves the two model files (cache or download) to read their hashes, as the run does.
+    Arguments as in pose2d_run; output_dir is not used (pose2d reads nothing in the run folder)
+    and is kept so that every stage's fingerprint function has the same arguments.
+    returns : str, "sha256:" + 64 hex characters
+    """
+    return _pose2d_run_fingerprint(videos, output_dir, config, video_hashes, resolve=resolve_model)
+
+
+def _pose2d_run_fingerprint(videos, output_dir, config, video_hashes, resolve):
+    """pose2d_run_fingerprint with the model resolver as an argument (tests pass a fake)."""
+    parameters = pose2d_parameters(config)
+    paths = _check_videos(videos, video_hashes)
+    return _fingerprint_and_models(_video_hashes(paths, video_hashes), parameters, software_versions(), resolve)[0]
+
+
 def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None):
     """Run the pose2d stage: detection and 2D pose on every frame of every camera.
 
@@ -404,14 +439,11 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
                  "providers": {}}
     hashes = {}
     try:
-        hashes = dict(video_hashes) if video_hashes is not None else {c: sha256_file(p) for c, p in paths.items()}
-        models = {"detector": resolve(parameters["detector_model"]["value"], "detector"),
-                  "pose": resolve(parameters["pose_model"]["value"], "pose")}
+        hashes = _video_hashes(paths, video_hashes)
+        fingerprint_value, models = _fingerprint_and_models(hashes, parameters, software, resolve)
         models_record = {role: {"facts_file": facts.facts_file, **facts.data} for role, (_, facts) in models.items()}
         pose_facts = models["pose"][1]
         keypoint_names = list(pose_facts.data["keypoint_names"]["value"])
-        fingerprint_value = pose2d_fingerprint(hashes, parameters,
-                                               {role: facts.sha256 for role, (_, facts) in models.items()}, software)
 
         results, errors = {}, {}
         with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:

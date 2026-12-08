@@ -11,6 +11,7 @@ from go2kin_core.pipeline import pose2d_stage
 from go2kin_core.pipeline.method_parameters import FIXED
 from go2kin_core.pipeline.pose2d_stage import (
     _pose2d_run,
+    _pose2d_run_fingerprint,
     check_providers,
     check_session_shapes,
     mask_low_score_keypoints,
@@ -231,6 +232,16 @@ def test_pose2d_run_record_parameters_and_fixed_pinned(tiny_video, tmp_path):
             "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
         },
     }
+
+
+@pytest.mark.parametrize("config", [None, {"detection_interval": 3}])
+def test_pose2d_run_fingerprint_equals_the_recorded_one(tiny_video, tmp_path, config):
+    videos = make_videos(tiny_video, tmp_path, n_frames=(3, 2))
+    out_dir = tmp_path / "run"
+    record = _pose2d_run(videos, out_dir, config, "cpu", 1, None, resolve=fakes.fake_resolve, build=fakes.fake_build)
+    assert _pose2d_run_fingerprint(videos, out_dir, config, None, resolve=fakes.fake_resolve) == record.fingerprint
+    hashes = {cam_id: v["sha256"] for cam_id, v in record.inputs["videos"].items()}
+    assert _pose2d_run_fingerprint(videos, out_dir, config, hashes, resolve=fakes.fake_resolve) == record.fingerprint
 
 
 def test_pose2d_run_uses_given_video_hashes(tiny_video, tmp_path):
