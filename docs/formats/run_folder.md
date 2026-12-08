@@ -44,7 +44,7 @@ If a frozen copy is already there, the file passed in must have the same SHA-256
 
 ### What is checked before anything is written
 
-`process_trial` checks everything the stages it will consider need, and nothing else, before it writes anything:
+`process_trial` checks everything the stages in scope need, and nothing else, before it writes anything:
 
 1. `stop_after` and `force_from` name stages, and `force_from` does not come after `stop_after`.
 2. The whole config is valid (`validate_config`).
