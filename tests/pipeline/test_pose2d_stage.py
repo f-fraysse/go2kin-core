@@ -22,7 +22,8 @@ from go2kin_core.pipeline.pose2d_stage import (
 from tests.pipeline import fakes
 from tests.pipeline.fakes import TWO_BOXES, Recorder, frames
 
-BOX_EXPANSION = FIXED["pose2d"]["box_expansion"]["value"]
+FIXED_POSE2D = FIXED["pose2d"]
+BOX_EXPANSION = FIXED_POSE2D["box_expansion"]["value"]
 
 
 def test_pad_detections_bbox_source_and_n_detections():
@@ -117,17 +118,19 @@ SOFTWARE = {"go2kin_core": "0.1.0.dev0", "git_commit": "abc", "git_dirty": False
             "opencv_distributions": {"opencv-python": "4.10.0.84", "opencv-contrib-python": "4.11.0.86"}}
 
 
-def test_pose2d_fingerprint_ignores_recorded_only_libraries_and_parameter_source():
+def test_pose2d_fingerprint_ignores_recorded_only_libraries_and_parameter_and_fixed_source():
     p = pose2d_parameters({})
-    base = pose2d_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, SOFTWARE)
+    base = pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, {"detector": "1" * 64}, SOFTWARE)
     other = dict(SOFTWARE, python="3.12.0", numpy="1.26.0", h5py="3.0.0",
                  go2kin_core="9", git_commit="def", git_dirty=True,
                  onnxruntime_distributions={"onnxruntime": "1.20.1"}, opencv_distributions={})
-    assert pose2d_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, other) == base
+    assert pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, {"detector": "1" * 64}, other) == base
     user = {k: dict(v, source="user") for k, v in p.items()}
-    assert pose2d_fingerprint({"cam01": "a" * 64}, user, {"detector": "1" * 64}, SOFTWARE) == base
+    assert pose2d_fingerprint({"cam01": "a" * 64}, user, FIXED_POSE2D, {"detector": "1" * 64}, SOFTWARE) == base
+    other_source = {k: dict(v, source="elsewhere") for k, v in FIXED_POSE2D.items()}
+    assert pose2d_fingerprint({"cam01": "a" * 64}, p, other_source, {"detector": "1" * 64}, SOFTWARE) == base
     changed = dict(SOFTWARE, opencv="5.1.0")
-    assert pose2d_fingerprint({"cam01": "a" * 64}, p, {"detector": "1" * 64}, changed) != base
+    assert pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, {"detector": "1" * 64}, changed) != base
 
 
 MODEL_HASHES = {"detector": "1" * 64, "pose": "2" * 64}
@@ -137,28 +140,37 @@ def test_pose2d_fingerprint_ignores_model_urls():
     p = pose2d_parameters({})
     moved = pose2d_parameters({"detector_model": "https://example.org/weights/det.zip",
                                "pose_model": "https://example.org/weights/pose.zip"})
-    assert (pose2d_fingerprint({"cam01": "a" * 64}, moved, MODEL_HASHES, SOFTWARE)
-            == pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE))
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, moved, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
+            == pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
 
 
 def test_pose2d_fingerprint_follows_model_hashes():
     p = pose2d_parameters({})
     other = dict(MODEL_HASHES, pose="3" * 64)
-    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, other, SOFTWARE)
-            != pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE))
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, other, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
 
 
 def test_pose2d_fingerprint_value_pinned():
-    # Value computed on the session-3a code (commit 1e19fb8): moving the defaults must not change it.
+    # Value recomputed when the fixed values entered the fingerprint (2026-12-08; before:
+    # sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54, session-3a code, commit 1e19fb8).
+    # Moving defaults or fixed values between files must not change it.
     p = pose2d_parameters({})
-    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, MODEL_HASHES, SOFTWARE)
-            == "sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54")
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
+            == "sha256:3d1ff19f5a8a0465414e7da11412c1cfa17bd354316012a58c2496eeb30e1cc3")
 
 
 def test_pose2d_fingerprint_follows_detection_interval():
     one, four = pose2d_parameters({"detection_interval": 1}), pose2d_parameters({"detection_interval": 4})
-    assert (pose2d_fingerprint({"cam01": "a" * 64}, one, MODEL_HASHES, SOFTWARE)
-            != pose2d_fingerprint({"cam01": "a" * 64}, four, MODEL_HASHES, SOFTWARE))
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, one, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, four, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
+
+
+def test_pose2d_fingerprint_follows_box_expansion():
+    p = pose2d_parameters({})
+    other = {**FIXED_POSE2D, "box_expansion": dict(FIXED_POSE2D["box_expansion"], value=1.5)}
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, other, MODEL_HASHES, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
 
 
 # --- the whole stage, with fakes in spawned workers -----------------------------------------------

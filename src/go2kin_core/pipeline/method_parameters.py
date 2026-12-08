@@ -2,7 +2,7 @@
 
 What belongs here: the settable defaults of the methods (DEFAULTS, overridden by the
 user's config.json) and their fixed values (FIXED, written to each run record under
-`fixed`). Each entry carries its unit and its reason (P14); the same value, unit and
+`fixed`; their values, not their sources, enter the stage's fingerprint). Each entry carries its unit and its reason (P14); the same value, unit and
 reason are in docs/parameters.md.
 
 What does not belong here: execution settings (device, workers: call arguments, never

@@ -47,15 +47,16 @@ A file entry is `{"file": <file name>, "sha256": <hex>}`, both required.
 
 The reader (`read_run_record`) rejects a record that breaks any rule of the table above, with a `ValueError` naming the file and the field. The writer (`write_run_record`) checks the record the same way before writing, so it never writes a file the reader would reject. Beyond the table, the reader checks nothing: `fixed`, `models`, `software`, `execution` and `qa` are checked only as objects, and parameter values may be of any JSON type.
 
-**The fingerprint** is the SHA-256 of a canonical JSON text (keys sorted, no whitespace, UTF-8, no NaN) of five things (`pipeline/fingerprint.py`):
+**The fingerprint** is the SHA-256 of a canonical JSON text (keys sorted, no whitespace, UTF-8, no NaN) of six things (`pipeline/fingerprint.py`):
 
 - the SHA-256 of each input file (`inputs`);
 - the parameter values, without their source, minus any parameter the stage leaves out;
+- the fixed values (`fixed`), without their source;
 - `spec_version`;
 - the SHA-256 of each model file;
 - the versions of the libraries that can change the result, as each stage lists them.
 
-It leaves out everything that only describes how the run was executed or where things are: `execution` (device, GPU, driver, workers), the recorded-only entries of `software` (Python, NumPy, h5py, go2kin_core, the git commit), `run_id`, the timestamps and `warnings`. Parameters that only say where a model file is found (its URL) are left out too: the model file's hash stands for them. The `fixed` values do not enter the fingerprint: they belong to the method that `spec_version` names. Two runs with the same fingerprint are expected to give the same output.
+It leaves out everything that only describes how the run was executed or where things are: `execution` (device, GPU, driver, workers), the recorded-only entries of `software` (Python, NumPy, h5py, go2kin_core, the git commit), `run_id`, the timestamps and `warnings`. Parameters that only say where a model file is found (its URL) are left out too: the model file's hash stands for them. The `fixed` values enter by value, as the parameters do: changing a fixed value in the code changes the fingerprint even when `spec_version` stays the same. Their sources do not enter it. Two runs with the same fingerprint are expected to give the same output.
 
 **A failed run** writes its record with status `"failed"`, `outputs` `{}`, the error in `warnings`, and no output file. Fields not filled before the failure are left empty (`{}`), or `null` for `fingerprint`.
 
@@ -105,11 +106,11 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
 | `execution` | `device` (`"cuda"`, `"cuda:<id>"` or `"cpu"`), `gpu` and `driver` (from nvidia-smi; `null` on CPU), `workers`, `start_method` (`"spawn"`), `providers`: camera ID → ONNX Runtime providers of the detector and the pose model |
 | `qa` | camera ID → `frames`, `frames_with_detection`, `max_detections`, `propagated_boxes` (boxes with `bbox_source` = 0), `keypoints_nan_low_score` (keypoints with score ≤ 0, set to NaN in the file), `mean_keypoint_score` (over all detections; `null` if none), `throughput_fps` (frames per second of the frame loop) |
 
-**Fingerprint:** the video hashes (camera ID → SHA-256), the parameter values except `detector_model` and `pose_model` (`FINGERPRINT_EXCLUDED_PARAMETERS`), `spec_version`, the SHA-256 of the two model files, and the versions of `rtmlib`, `onnxruntime`, `opencv` and `av` (`FINGERPRINT_LIBRARIES`). So pose2d's fingerprint does not depend on the calibration or the sync, and pose2d is skipped after a recalibration.
+**Fingerprint:** the video hashes (camera ID → SHA-256), the parameter values except `detector_model` and `pose_model` (`FINGERPRINT_EXCLUDED_PARAMETERS`), the `fixed` values (`box_expansion`, without its source), `spec_version`, the SHA-256 of the two model files, and the versions of `rtmlib`, `onnxruntime`, `opencv` and `av` (`FINGERPRINT_LIBRARIES`). So pose2d's fingerprint does not depend on the calibration or the sync, and pose2d is skipped after a recalibration.
 
 **A failed pose2d run:** if one or more cameras fail, `warnings` holds one line per failed camera (`"cam02: <error type>: <message>"`); any other failure gives one line (`"<error type>: <message>"`).
 
-**Example:** the record of the regression run `pose2d_interval4` of trial `MTC_footy_mark_002` (8 Dec 2026, lab machine), written by the code of this version. The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. `git_dirty` is `true` because the regression tool had uncommitted changes when it ran.
+**Example:** the record of the regression run `pose2d_interval4` of trial `MTC_footy_mark_002` (8 Dec 2026, lab machine), written by the code of this version. The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. `git_dirty` is `true` because the regression tool had uncommitted changes when it ran. Updated on 8 Dec 2026, when the fixed values entered the fingerprint: `fingerprint` is the value the current code gives for this run, recomputed from this record's own fields (the run wrote `sha256:a4719420e1611de07b8a87ce3f0c32aaab2d1930ccdf9cacbb8bd466d481b170`); every other field is as the run wrote it.
 
 ```json
 {
@@ -232,7 +233,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
       }
     }
   },
-  "fingerprint": "sha256:a4719420e1611de07b8a87ce3f0c32aaab2d1930ccdf9cacbb8bd466d481b170",
+  "fingerprint": "sha256:618ebc7699ef9f2d05cf534a448ea81f27f41d9164748903aad4674f75194bdd",
   "warnings": [],
   "qa": {
     "cam01": {

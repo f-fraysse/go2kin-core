@@ -60,7 +60,7 @@ For each stage in scope, in order, the stage is **skipped** when all four hold:
 
 1. its output file exists;
 2. its record exists and has status `completed`;
-3. the record's fingerprint equals the fingerprint computed now from the current inputs, parameters, method version, models and libraries;
+3. the record's fingerprint equals the fingerprint computed now from the current inputs, parameters, fixed values, method version, models and libraries;
 4. the output file's SHA-256 equals the one in the record.
 
 Otherwise it **runs**, and so does every later stage in scope, whatever their own state. Before a stage runs, its output file and record are removed, and so are those of every later stage, including stages after `stop_after`, so nothing downstream of a rerun looks current.

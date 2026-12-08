@@ -8,8 +8,8 @@ detector's order. Between detection frames, boxes are rebuilt from the previous
 frame's keypoints exactly as PoseTracker's no-tracking branch does.
 
 Fingerprint (pose2d_fingerprint): video hashes, parameter values except the model URLs
-(FINGERPRINT_EXCLUDED_PARAMETERS), SPEC_VERSION, model file hashes and
-FINGERPRINT_LIBRARIES versions. pose2d_run_fingerprint gives it without running the stage.
+(FINGERPRINT_EXCLUDED_PARAMETERS), fixed values (FIXED[STAGE], values only), SPEC_VERSION,
+model file hashes and FINGERPRINT_LIBRARIES versions. pose2d_run_fingerprint gives it without running the stage.
 
 Entry point: pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
 """
@@ -303,13 +303,18 @@ def software_versions():
     }
 
 
-def pose2d_fingerprint(video_hashes, parameters, model_hashes, software):
-    """Fingerprint of a pose2d run: parameter values (not their source) except
-    FINGERPRINT_EXCLUDED_PARAMETERS, model file hashes, and FINGERPRINT_LIBRARIES only."""
+def pose2d_fingerprint(video_hashes, parameters, fixed, model_hashes, software):
+    """Fingerprint of a pose2d run: video hashes, parameter values (not their source) except
+    FINGERPRINT_EXCLUDED_PARAMETERS, fixed values (not their source), SPEC_VERSION, model file
+    hashes, and FINGERPRINT_LIBRARIES only.
+
+    fixed : name -> {"value", "source"}, as recorded under `fixed` (the run passes FIXED[STAGE])
+    """
     return fingerprint(
         input_hashes=dict(video_hashes),
         parameters={name: p["value"] for name, p in parameters.items()
                     if name not in FINGERPRINT_EXCLUDED_PARAMETERS},
+        fixed={name: f["value"] for name, f in fixed.items()},
         spec_version=SPEC_VERSION,
         model_hashes=dict(model_hashes),
         library_versions={name: software[name] for name in FINGERPRINT_LIBRARIES},
@@ -367,8 +372,8 @@ def _fingerprint_and_models(hashes, parameters, software, resolve):
     """
     models = {"detector": resolve(parameters["detector_model"]["value"], "detector"),
               "pose": resolve(parameters["pose_model"]["value"], "pose")}
-    value = pose2d_fingerprint(hashes, parameters, {role: facts.sha256 for role, (_, facts) in models.items()},
-                               software)
+    value = pose2d_fingerprint(hashes, parameters, FIXED[STAGE],
+                               {role: facts.sha256 for role, (_, facts) in models.items()}, software)
     return value, models
 
 

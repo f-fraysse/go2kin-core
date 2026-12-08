@@ -52,7 +52,7 @@ def fake_input_hashes(output_dir, calibration, sync):
 def fake_fingerprint(videos, output_dir, config, video_hashes, calibration=None, sync=None):
     """Covers the pose2d output's hash, the frozen input's hash and the scale parameter."""
     return fingerprint(input_hashes=fake_input_hashes(output_dir, calibration, sync),
-                       parameters={"scale": fake_parameters(config)["scale"]["value"]},
+                       parameters={"scale": fake_parameters(config)["scale"]["value"]}, fixed={},
                        spec_version="0.1", model_hashes={}, library_versions={})
 
 
