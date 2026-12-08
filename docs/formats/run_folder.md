@@ -1,0 +1,114 @@
+# Run folder format
+
+## Purpose
+
+A run folder holds everything one processing run of one trial read and wrote: frozen copies of its input files, one output file per stage, and one run record per stage. `process_trial` (`go2kin_core.pipeline.runner`) writes it.
+
+The core knows nothing above this folder. Where run folders live, which run is current, listing and deleting runs: all of that belongs to the app.
+
+## Conventions
+
+- **The run ID is the folder's name.** The caller chooses the folder and so the run ID; the core enforces no format. The app names folders by local start time, `YYYY-MM-DDTHH-MM-SS` (e.g. `2026-12-09T14-05-12`), which `new_run_id()` returns. Tests and regression runs use descriptive names (`pose2d_interval4`).
+- **Absolute paths** for the folder and every file passed in. Inside the folder, files are named relative to it, and run records store file names only, so a run folder can be moved or copied as a whole.
+- **Stages are named by what they produce** (`pose2d`). A stage's record is `records/<stage>.json`.
+- `config.json` is not copied into the folder: each stage's run record holds the parameter values it used.
+
+## Layout
+
+```
+<output_dir>/                      the run folder; its name is the run ID
+├── inputs/
+│   ├── calibration.json           frozen copy of the file passed in (when one is passed)
+│   └── sync.json                  frozen copy of the file passed in (when one is passed)
+├── pose2d.h5                      one output file per stage
+└── records/
+    └── pose2d.json                one run record per stage
+```
+
+| File | Written by | Format |
+| --- | --- | --- |
+| `inputs/calibration.json` | `process_trial`, when a calibration is passed | `calibration.md` |
+| `inputs/sync.json` | `process_trial`, when a sync file is passed | `sync.md` |
+| `pose2d.h5` | the pose2d stage (detection and 2D pose) | `pose2d.md` |
+| `records/pose2d.json` | the pose2d stage, also when it fails | `run_record.md` |
+
+Today the pipeline has one stage, pose2d. Each later stage adds its output file and its record.
+
+## Rules
+
+### One calibration and one sync per run
+
+Each input file passed to `process_trial` is copied, byte for byte, to `inputs/calibration.json` or `inputs/sync.json`, whether or not a stage that runs reads it. Stages read these frozen copies, never the files passed in.
+
+If a frozen copy is already there, the file passed in must have the same SHA-256; a different file is refused, because a run has one calibration and one sync, and a changed file needs a new run. A file that was absent in an earlier call and is passed now is simply frozen now.
+
+### What is checked before anything is written
+
+`process_trial` checks everything the stages it will consider need, and nothing else, before it writes anything:
+
+1. `stop_after` and `force_from` name stages, and `force_from` does not come after `stop_after`.
+2. The whole config is valid (`validate_config`).
+3. The run folder, the videos and the input files passed in are absolute paths, and the files exist.
+4. For each input file that a stage in scope reads: it was passed (`None` is an error naming the first stage that needs it); it is read with its reader, so a malformed file fails now; and every camera in `videos` is in it. A `sync.json` with status `none` or `failed` holds no offsets and is refused when a stage in scope reads it.
+5. Every input file passed in matches its frozen copy, if there is one.
+
+An input file that no stage in scope reads is neither required nor checked. The stages in scope are those from the first to `stop_after`, or to the last stage without it. So `process_trial(videos, None, None, output_dir, stop_after="pose2d")` runs the 2D pose stage with no calibration and no sync, as a calibration made from the 2D keypoints needs: run to pose2d, calibrate outside the core, then call `process_trial` again on the same folder with the calibration; pose2d is skipped and the rest runs.
+
+### The skip rule
+
+For each stage in scope, in order, the stage is **skipped** when all four hold:
+
+1. its output file exists;
+2. its record exists and has status `completed`;
+3. the record's fingerprint equals the fingerprint computed now from the current inputs, parameters, method version, models and libraries;
+4. the output file's SHA-256 equals the one in the record.
+
+Otherwise it **runs**, and so does every later stage in scope, whatever their own state. Before a stage runs, its output file and record are removed, and so are those of every later stage, including stages after `stop_after`, so nothing downstream of a rerun looks current.
+
+Why a stage ran is one of six fixed reasons:
+
+| Reason | When |
+| --- | --- |
+| `no output file` | condition 1 failed |
+| `record missing or not completed` | condition 2 failed (a record that cannot be read counts as missing) |
+| `fingerprint differs` | condition 3 failed |
+| `output file changed since its record` | condition 4 failed |
+| `forced` | the stage is `force_from` |
+| `an earlier stage ran` | an earlier stage in this call ran |
+
+If a stage fails, it writes its record with status `failed` and no output file, later stages do not run, and the error is raised. Calling `process_trial` again with the same arguments resumes from that stage.
+
+`process_trial` returns, in pipeline order, each stage's outcome (`skipped`, `ran`, or `not run` for stages after `stop_after`), the reason when it ran, and its run record when there is one. It logs one line per stage with the same information (logger `go2kin_core.pipeline.runner`).
+
+### Seeding a run from an earlier one
+
+`seed_run(new_run, from_run)` starts a new run folder (one that does not exist or is empty) from an earlier run. For each stage in pipeline order, while the stage's record in `from_run` is `completed` and its output file's SHA-256 matches the record, it copies the output file and the record, byte for byte. It stops at the first stage that is missing, failed or altered.
+
+`inputs/` is not copied: the new run freezes whatever files `process_trial` is then given. That is the point after a recalibration: seed, then call `process_trial` on the new folder with the new calibration; the stages whose fingerprint does not cover the calibration (pose2d) are skipped, the rest run. The new run does not depend on the old one, which can be deleted.
+
+**A seeded stage is recognised by its record's `run_id`.** A copied record keeps the `run_id` of the run that computed the stage, so in a seeded run it differs from the folder's name. No other field marks it.
+
+## Reading it
+
+Python, with go2kin-core:
+
+```python
+from pathlib import Path
+from go2kin_core.formats.run_record import read_run_record
+from go2kin_core.formats.pose2d_formats import read_pose2d
+
+run = Path(r"D:\data\P01\runs\2026-12-09T14-05-12")
+record = read_run_record(run / "records" / "pose2d.json")
+record.status, record.fingerprint            # "completed", "sha256:…"
+seeded = record.run_id != run.name           # True if the stage was computed in another run
+pose2d = read_pose2d(run / record.outputs["pose2d"]["file"])
+```
+
+MATLAB:
+
+```matlab
+r = jsondecode(fileread(fullfile(run, 'records', 'pose2d.json')));
+r.status                                     % 'completed'
+[~, name] = fileparts(run);
+seeded = ~strcmp(r.run_id, name);
+```

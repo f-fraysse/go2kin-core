@@ -1,16 +1,17 @@
-"""Run the pose2d stage on the converted regression trials, one trial at a time, with a log file per run.
+"""Run the pipeline (process_trial) on the converted regression trials, one trial at a time, with a log file per run.
 
 Reads <regression dir>/regression_index.json. For each trial (all, or those named with
---trials) it calls pose2d_run on the trial's converted videos, with the video SHA-256 values
-from the trial's adapter_record.json, and writes to
+--trials) it calls process_trial on the trial's converted videos, calibration.json and
+sync.json, with the video SHA-256 values from the trial's adapter_record.json, and writes to
 
-    <regression dir>/<trial>/runs/<run_id>/      pose2d.h5 and records/pose2d.json (from pose2d_run)
-    <regression dir>/<trial>/runs/<run_id>.log   this tool's log of the run
+    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, records/)
+    <regression dir>/<trial>/runs/<run name>.log   this tool's log of the run, appended to on each call
 
-The log sits beside the run folder because pose2d_run needs an empty output folder. Trial
-folders are found as <regression dir>/<trial name>, never through the absolute paths
-stored in the index (they come from the machine that built it). An existing run folder
-or log is never overwritten.
+The log sits beside the run folder so that the run folder holds only what the core wrote.
+Calling the tool again with the same run name reuses the run folder: process_trial skips
+every stage that is current and reruns the rest. Trial folders are found as
+<regression dir>/<trial name>, never through the absolute paths stored in the index (they
+come from the machine that built it).
 
 Regression tooling, not part of the package. Usage (go2kin-core env):
     python tools/pose2d_run_regression.py --regression-dir <dir> --detection-interval 4 --run-id pose2d_interval4
@@ -24,7 +25,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from go2kin_core.pipeline.pose2d_stage import pose2d_run
+from go2kin_core.pipeline.runner import process_trial
 
 
 def load_json(path):
@@ -49,7 +50,7 @@ def make_logger(log_path):
     logger.setLevel(logging.INFO)
     logger.propagate = False
     formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S")
-    for handler in (logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler(sys.stdout)):
+    for handler in (logging.FileHandler(log_path, mode="a", encoding="utf-8"), logging.StreamHandler(sys.stdout)):
         handler.setFormatter(formatter)
         logger.addHandler(handler)
     return logger
@@ -62,35 +63,37 @@ def close_logger(logger):
 
 
 def run_trial(regression_dir, trial, detection_interval, run_id, device, workers):
-    """Run the pose2d stage on one trial; returns True if the run completed. Never overwrites a run."""
+    """Run the pipeline on one trial; returns True if every stage is skipped or completed."""
     trial_dir = regression_dir / trial
     runs_dir = trial_dir / "runs"
     output_dir = runs_dir / run_id
     log_path = runs_dir / f"{run_id}.log"
-    if output_dir.exists() or log_path.exists():
-        raise FileExistsError(f"{trial}: {output_dir} or {log_path} already exists; not overwriting")
     runs_dir.mkdir(exist_ok=True)
 
     logger = make_logger(log_path)
     try:
         logger.info(f"trial {trial}, run_id {run_id}, detection_interval {detection_interval}, "
                     f"device {device}, workers {workers}")
-        logger.info(f"output folder {output_dir}")
+        logger.info(f"output folder {output_dir}" + (" (exists)" if output_dir.exists() else ""))
         videos, hashes = trial_inputs(trial_dir)
         for cam_id, path in videos.items():
             logger.info(f"{cam_id}: {path} sha256 {hashes[cam_id]}")
-        record = pose2d_run(videos, output_dir, {"detection_interval": detection_interval},
-                        device=device, workers=workers, video_hashes=hashes)
+        results = process_trial(videos, trial_dir / "calibration.json", trial_dir / "sync.json", output_dir,
+                                config={"pose2d": {"detection_interval": detection_interval}},
+                                device=device, workers=workers, video_hashes=hashes)
     except Exception:
         logger.error("run failed:\n" + traceback.format_exc())
-        record_path = output_dir / "records" / "pose2d.json"
-        if record_path.exists():
-            logger.error(f"failed run record: {record_path}")
+        for record_path in sorted((output_dir / "records").glob("*.json")):
+            logger.error(f"run record: {record_path}")
         logger.info("status failed")
         close_logger(logger)
         return False
 
-    logger.info(f"duration {record.duration_s:.1f} s; fingerprint {record.fingerprint}")
+    for stage, result in results.items():
+        logger.info(f"stage {stage}: {result['outcome']}" + (f" ({result['reason']})" if result["reason"] else ""))
+    record = results["pose2d"]["record"]
+    logger.info(f"pose2d record: run_id {record.run_id}, duration {record.duration_s:.1f} s; "
+                f"fingerprint {record.fingerprint}")
     logger.info(f"gpu {record.execution['gpu']}, driver {record.execution['driver']}")
     for cam_id, providers in record.execution["providers"].items():
         logger.info(f"{cam_id}: providers {providers}")

@@ -15,7 +15,7 @@ Layer 4 (project manager, trial.json, capture, calibration with Caliscope, UI) l
 
 ## Contract
 
-Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (`subject.json` has its schema here, in layer 2, but is read only by go2kin-kinematics.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point (later) is `process_trial(videos, calibration, sync, output_dir, config)` with explicit paths. Each file schema is defined once, in layer 2.
+Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (`subject.json` has its schema here, in layer 2, but is read only by go2kin-kinematics.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point is `process_trial(videos, calibration, sync, output_dir, config)` with explicit paths; `calibration` and `sync` may be `None` when no stage that runs reads them. Each file schema is defined once, in layer 2.
 
 ## Style (layer 1 reads like a paper's methods section)
 

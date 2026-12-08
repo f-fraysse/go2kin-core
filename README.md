@@ -18,3 +18,19 @@ On a machine with an NVIDIA GPU, replace the CPU build with the GPU build after 
     pip install onnxruntime-gpu==1.20.1
 
 Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. 1.20.1 is the version Go2Kin v1 ran. The pose2d stage checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.
+
+## Usage
+
+    from go2kin_core.pipeline.runner import process_trial
+
+    trial = r"D:\data\P01_walk_001"
+    results = process_trial(
+        videos={"cam01": trial + r"\videos\cam01.mp4", "cam02": trial + r"\videos\cam02.mp4"},
+        calibration=trial + r"\calibration.json",
+        sync=trial + r"\sync.json",
+        output_dir=trial + r"\runs\2026-12-09T14-05-12",    # the run folder; its name is the run ID
+        config={"pose2d": {"detection_interval": 4}},          # or the path of a config.json, or None
+    )
+    results["pose2d"]["outcome"]                               # "ran" or "skipped"
+
+The pipeline has only the pose2d stage (detection and 2D pose) today, and `stop_after="pose2d"` runs it without calibration or sync (`calibration=None, sync=None`).
