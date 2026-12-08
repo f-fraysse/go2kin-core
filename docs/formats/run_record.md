@@ -1,25 +1,25 @@
 # Run record format (`records/<stage>.json`), schema_version 0.1
-
+ 
 ## Purpose
-
+ 
 Every stage writes one run record next to its output, at `records/<stage>.json` in the run folder (`run_folder.md`). It says how the output was made: from which input files, with which parameter values, models and libraries, on which machine, and with what result. It is written when the stage completes and also when it fails.
-
+ 
 The pipeline uses it to decide whether a stage can be skipped (the fingerprint and the output's SHA-256), and `seed_run` uses it to decide what to copy. A reader uses it to report and reproduce a result.
-
+ 
 The record has two parts: an **envelope** common to every stage, and **stage-specific blocks** (`parameters`, `fixed`, `models`, `qa`, and the contents of `software` and `execution`) described per stage below.
-
+ 
 ## Conventions
-
+ 
 - One JSON object, UTF-8, indented by 2, written atomically (temporary file, then replace). `kind` is `"go2kin.run_record"`, `schema_version` `"0.1"`.
 - Timestamps are ISO 8601 with the UTC offset of the machine's local time, to the second (`2026-12-08T14:25:45+10:30`). Durations are in seconds.
 - **File entries hold a file name only**, never a folder: `{"file": "pose2d.h5", "sha256": "…"}`. The run folder stays relocatable, and the SHA-256 identifies the file wherever it is.
 - SHA-256 values are 64 lower-case hexadecimal characters.
 - **`run_id` is the run that computed the stage**: the name of the run folder it was written in. A record copied by `seed_run` keeps it, so in a seeded run it differs from the folder's name.
-
+ 
 ## Layout
-
+ 
 The envelope: every field is required and no other is allowed.
-
+ 
 | Field | Type | Rule |
 | --- | --- | --- |
 | `schema_version` | string | `"0.1"` |
@@ -40,64 +40,64 @@ The envelope: every field is required and no other is allowed.
 | `fingerprint` | string or null | `"sha256:"` + 64 hex characters; `null` only when `status` is `"failed"` |
 | `warnings` | list of strings | problems met during the run; for a failed run, the error |
 | `qa` | object | stage-specific: quality figures of the output |
-
+ 
 A file entry is `{"file": <file name>, "sha256": <hex>}`, both required.
-
+ 
 ## Rules
-
+ 
 The reader (`read_run_record`) rejects a record that breaks any rule of the table above, with a `ValueError` naming the file and the field. The writer (`write_run_record`) checks the record the same way before writing, so it never writes a file the reader would reject. Beyond the table, the reader checks nothing: `fixed`, `models`, `software`, `execution` and `qa` are checked only as objects, and parameter values may be of any JSON type.
-
+ 
 **The fingerprint** is the SHA-256 of a canonical JSON text (keys sorted, no whitespace, UTF-8, no NaN) of six things (`pipeline/fingerprint.py`):
-
+ 
 - the SHA-256 of each input file (`inputs`);
 - the parameter values, without their source, minus any parameter the stage leaves out;
 - the fixed values (`fixed`), without their source;
 - `spec_version`;
 - the SHA-256 of each model file;
 - the versions of the libraries that can change the result, as each stage lists them.
-
+ 
 It leaves out everything that only describes how the run was executed or where things are: `execution` (device, GPU, driver, workers), the recorded-only entries of `software` (Python, NumPy, h5py, go2kin_core, the git commit), `run_id`, the timestamps and `warnings`. Parameters that only say where a model file is found (its URL) are left out too: the model file's hash stands for them. The `fixed` values enter by value, as the parameters do: changing a fixed value in the code changes the fingerprint even when `spec_version` stays the same. Their sources do not enter it. Two runs with the same fingerprint are expected to give the same output.
-
+ 
 **A failed run** writes its record with status `"failed"`, `outputs` `{}`, the error in `warnings`, and no output file. Fields not filled before the failure are left empty (`{}`), or `null` for `fingerprint`.
-
+ 
 **The skip rule** (`run_folder.md`) reads `status`, `fingerprint` and the `sha256` of the output's entry in `outputs`. A record that cannot be read counts as missing, and the stage runs again.
-
+ 
 ## Reading it
-
+ 
 Python, with go2kin-core:
-
+ 
 ```python
 from go2kin_core.formats.run_record import read_run_record
-
+ 
 record = read_run_record(r"D:\data\P01\runs\pose2d_interval4\records\pose2d.json")
 record.status                                     # "completed"
 record.parameters["detection_interval"]           # {"value": 4, "source": "user"}
 record.outputs["pose2d"]["sha256"]
 ```
-
+ 
 `record` is a `RunRecord` dataclass with one attribute per field.
-
+ 
 MATLAB:
-
+ 
 ```matlab
 r = jsondecode(fileread('pose2d.json'));
 r.parameters.detection_interval.value     % 4
 r.qa.cam01.mean_keypoint_score
 ```
-
+ 
 `jsondecode` does not apply the rules above; read the file with go2kin-core to have it checked.
-
+ 
 ## Stage-specific blocks
-
+ 
 Each stage documents its blocks here when it is built.
-
+ 
 ### pose2d (detection and 2D pose)
-
+ 
 Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
-
+ 
 | Block | Content |
 | --- | --- |
-| `inputs` | `videos`: camera ID → `{file, sha256}` of each video (only cameras whose hash is known, in a failed record). pose2d reads no calibration or sync. |
+| `inputs` | `videos`: camera ID → `{file, sha256}` of each video. A failed record lists only the cameras whose hash was known when the run failed. pose2d reads no calibration or sync. |
 | `outputs` | `pose2d`: `{file: "pose2d.h5", sha256}` |
 | `parameters` | `detection_interval` (frames), `detector_model` and `pose_model` (model URLs). Defaults and reasons: `docs/parameters.md`. |
 | `fixed` | `box_expansion`: `{value, source}` (`docs/parameters.md`) |
@@ -105,45 +105,53 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
 | `software` | `go2kin_core`, `git_commit`, `git_dirty` (tracked files changed; `null` outside a git checkout), `python`, `numpy`, `h5py`, `av`, `rtmlib`, `onnxruntime`, `opencv` (module versions), and `onnxruntime_distributions`, `opencv_distributions` (which installed packages provide those modules) |
 | `execution` | `device` (`"cuda"`, `"cuda:<id>"` or `"cpu"`), `gpu` and `driver` (from nvidia-smi; `null` on CPU), `workers`, `start_method` (`"spawn"`), `providers`: camera ID → ONNX Runtime providers of the detector and the pose model |
 | `qa` | camera ID → `frames`, `frames_with_detection`, `max_detections`, `propagated_boxes` (boxes with `bbox_source` = 0), `keypoints_nan_low_score` (keypoints with score ≤ 0, set to NaN in the file), `mean_keypoint_score` (over all detections; `null` if none), `throughput_fps` (frames per second of the frame loop) |
-
+ 
 **Fingerprint:** the video hashes (camera ID → SHA-256), the parameter values except `detector_model` and `pose_model` (`FINGERPRINT_EXCLUDED_PARAMETERS`), the `fixed` values (`box_expansion`, without its source), `spec_version`, the SHA-256 of the two model files, and the versions of `rtmlib`, `onnxruntime`, `opencv` and `av` (`FINGERPRINT_LIBRARIES`). So pose2d's fingerprint does not depend on the calibration or the sync, and pose2d is skipped after a recalibration.
-
+ 
 **A failed pose2d run:** if one or more cameras fail, `warnings` holds one line per failed camera (`"cam02: <error type>: <message>"`); any other failure gives one line (`"<error type>: <message>"`).
-
-**Example:** the record of the regression run `pose2d_interval4` of trial `MTC_footy_mark_002` (8 Dec 2026, lab machine), written by the code of this version. The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. `git_dirty` is `true` because the regression tool had uncommitted changes when it ran. Updated on 8 Dec 2026, when the fixed values entered the fingerprint: `fingerprint` is the value the current code gives for this run, recomputed from this record's own fields (the run wrote `sha256:a4719420e1611de07b8a87ce3f0c32aaab2d1930ccdf9cacbb8bd466d481b170`); every other field is as the run wrote it.
-
+ 
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (8 Dec 2026, lab machine). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`.
+ 
 ```json
 {
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "pose2d",
   "spec_version": "0.1",
-  "run_id": "pose2d_interval4",
+  "run_id": "pose2d_interval1",
   "status": "completed",
-  "started_at": "2026-12-08T14:25:45+10:30",
-  "finished_at": "2026-12-08T14:26:19+10:30",
-  "duration_s": 34.133225,
+  "started_at": "2026-12-08T16:05:31+10:30",
+  "finished_at": "2026-12-08T16:09:49+10:30",
+  "duration_s": 258.062214,
   "inputs": {
     "videos": {
       "cam01": {
-        "file": "MTC_footy_mark_002_cam01.mp4",
-        "sha256": "d5614df9c2177e1943b1d1398bcc5187a19209a2f76955d20f22e297d9507186"
+        "file": "walk_multiperson_001_cam01.mp4",
+        "sha256": "85b97475bc6d316d3e1fb91ff5f3d36d9cdbedf8a431950f14f561a7d2eef9b8"
+      },
+      "cam02": {
+        "file": "walk_multiperson_001_cam02.mp4",
+        "sha256": "c7974a4747105fefbd866e0ebfbc399c8376ee1bbd19b4c9c5296ce9b0b2635f"
+      },
+      "cam03": {
+        "file": "walk_multiperson_001_cam03.mp4",
+        "sha256": "ddbb46994cae0cf5bad423516facd5f3aa7b7db9ccae97b77aee4c86f2e32fcb"
       },
       "cam04": {
-        "file": "MTC_footy_mark_002_cam04.mp4",
-        "sha256": "2e3836ee70325a62e8e550446d38851152262f557a0d4913e9e3895a45bf6622"
+        "file": "walk_multiperson_001_cam04.mp4",
+        "sha256": "99e890160c5e36ae873add177c0ca0b2c67a4ce6d8ad580b526b2b48216667fd"
       }
     }
   },
   "outputs": {
     "pose2d": {
       "file": "pose2d.h5",
-      "sha256": "3c65a4477e5a01d7b16d78da93aa223fa8afe8d601c67543795749aafedf1424"
+      "sha256": "8644377de822e104a8f5e7a14fb3ebeff03efe0f1851d33a802fff3b9bb40441"
     }
   },
   "parameters": {
     "detection_interval": {
-      "value": 4,
+      "value": 1,
       "source": "user"
     },
     "detector_model": {
@@ -199,8 +207,8 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   },
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "a694723fd2ddffba45b974291f2a8727520c8109",
-    "git_dirty": true,
+    "git_commit": "b2d1fe979a7382af58eea6b8f43699bbaf23654d",
+    "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
     "h5py": "3.16.0",
@@ -220,10 +228,18 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
     "device": "cuda",
     "gpu": "NVIDIA GeForce RTX 4060",
     "driver": "581.95",
-    "workers": 2,
+    "workers": 4,
     "start_method": "spawn",
     "providers": {
       "cam01": {
+        "detector": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        "pose": ["CUDAExecutionProvider", "CPUExecutionProvider"]
+      },
+      "cam02": {
+        "detector": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        "pose": ["CUDAExecutionProvider", "CPUExecutionProvider"]
+      },
+      "cam03": {
         "detector": ["CUDAExecutionProvider", "CPUExecutionProvider"],
         "pose": ["CUDAExecutionProvider", "CPUExecutionProvider"]
       },
@@ -233,27 +249,46 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
       }
     }
   },
-  "fingerprint": "sha256:618ebc7699ef9f2d05cf534a448ea81f27f41d9164748903aad4674f75194bdd",
+  "fingerprint": "sha256:0635d04f3f3fd8400f9fe9309c01b02ba0270d01c7f50bdd3b9186a5c060f9b4",
   "warnings": [],
   "qa": {
     "cam01": {
-      "frames": 481,
-      "frames_with_detection": 481,
+      "frames": 897,
+      "frames_with_detection": 897,
       "max_detections": 2,
-      "propagated_boxes": 720,
+      "propagated_boxes": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.7484621405601501,
-      "throughput_fps": 16.34639396731961
+      "mean_keypoint_score": 0.8639340996742249,
+      "throughput_fps": 3.5205924472123007
+    },
+    "cam02": {
+      "frames": 897,
+      "frames_with_detection": 897,
+      "max_detections": 3,
+      "propagated_boxes": 0,
+      "keypoints_nan_low_score": 0,
+      "mean_keypoint_score": 0.8518319129943848,
+      "throughput_fps": 3.5132258762286783
+    },
+    "cam03": {
+      "frames": 897,
+      "frames_with_detection": 897,
+      "max_detections": 3,
+      "propagated_boxes": 0,
+      "keypoints_nan_low_score": 0,
+      "mean_keypoint_score": 0.8320395946502686,
+      "throughput_fps": 3.51273856733743
     },
     "cam04": {
-      "frames": 481,
-      "frames_with_detection": 481,
+      "frames": 897,
+      "frames_with_detection": 897,
       "max_detections": 2,
-      "propagated_boxes": 378,
+      "propagated_boxes": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.8683671355247498,
-      "throughput_fps": 19.655762541820536
+      "mean_keypoint_score": 0.8654277324676514,
+      "throughput_fps": 3.532370978436906
     }
   }
 }
 ```
+ 
