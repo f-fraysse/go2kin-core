@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`config.json` holds the user's overrides of the core's method parameters, and nothing else. A key that is absent takes its default. A config with no overrides is a file containing `{}`.
+`config.json` holds only the user's overrides of the core methods' parameters. A key that is absent takes its default value. A config with no overrides is a file containing `{}`.
 
 The defaults, the fixed values and the reason for each are defined in the code, in `pipeline/method_parameters.py`, and listed with their units in `docs/parameters.md`. This file does not repeat them.
 
