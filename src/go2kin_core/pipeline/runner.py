@@ -4,6 +4,7 @@ A run folder holds everything one processing run read and wrote; its name is the
 (docs/formats/run_folder.md). The caller chooses the folder; the core knows nothing above it.
 
     process_trial(videos, calibration, sync, output_dir, config=None, ...)   run the stages
+    seed_run(new_run, from_run)                                               start from an earlier run
     new_run_id()                                                              a run ID for now
 
 STAGES is the pipeline: one ordered list of Stage entries. A new stage needs only its entry.
@@ -265,6 +266,50 @@ def _reason_to_run(stage, output_dir, fingerprint_now):
     if sha256_file(output) != _recorded_sha256(record, stage.output_file):
         return "output file changed since its record"
     return None
+
+
+# ---------------------------------------------------------------------------------------------
+# seed_run
+# ---------------------------------------------------------------------------------------------
+
+def seed_run(new_run, from_run):
+    """Start a new run folder from a copy of an earlier run's current stage outputs.
+
+    new_run  : absolute path of a run folder that does not exist or is empty; created
+    from_run : absolute path of an existing run folder; never modified
+    returns  : list of the names of the stages copied, in pipeline order
+
+    For each stage in pipeline order, while its record in from_run is "completed" and its
+    output file's SHA-256 matches the record, the output file and the record are copied byte
+    for byte. Copying stops at the first stage that is missing, failed or altered. inputs/ is
+    not copied: process_trial then freezes the files it is given. A copied record keeps its
+    run_id (the run that computed the stage), so it differs from new_run's name.
+    """
+    return _seed_run(new_run, from_run, stages=STAGES)
+
+
+def _seed_run(new_run, from_run, stages):
+    """seed_run with the stage list as an argument (tests pass a longer one)."""
+    new_run, from_run = Path(new_run), Path(from_run)
+    for name, path in (("new_run", new_run), ("from_run", from_run)):
+        if not path.is_absolute():
+            raise ValueError(f"seed_run: {name} must be absolute, got {path}")
+    if not from_run.is_dir():
+        raise ValueError(f"seed_run: from_run {from_run} is not a folder")
+    if new_run.exists() and (not new_run.is_dir() or any(new_run.iterdir())):
+        raise ValueError(f"seed_run: new_run {new_run} exists and is not an empty folder")
+    new_run.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for stage in stages:
+        output = from_run / stage.output_file
+        record = _read_record(from_run / stage.record_file)
+        if (record is None or record.status != "completed" or not output.is_file()
+                or sha256_file(output) != _recorded_sha256(record, stage.output_file)):
+            break
+        for name in (stage.output_file, stage.record_file):
+            _copy_file(from_run / name, new_run / name)
+        copied.append(stage.name)
+    return copied
 
 
 def _remove_stage_files(stages, output_dir):

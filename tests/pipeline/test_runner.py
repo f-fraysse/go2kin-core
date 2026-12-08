@@ -19,7 +19,7 @@ from go2kin_core.pipeline import config as config_module
 from go2kin_core.pipeline import pose2d_stage, runner
 from go2kin_core.pipeline.fingerprint import fingerprint
 from go2kin_core.pipeline.pose2d_stage import _pose2d_run, _pose2d_run_fingerprint, pose2d_run, pose2d_run_fingerprint
-from go2kin_core.pipeline.runner import STAGES, Stage, _process_trial, new_run_id
+from go2kin_core.pipeline.runner import STAGES, Stage, _process_trial, _seed_run, new_run_id
 from tests.pipeline import fakes
 
 # --- the fake second stage ----------------------------------------------------------------------
@@ -385,3 +385,74 @@ def test_pose2d_through_process_trial_equals_a_direct_run(trial):
     assert a.keypoint_names == b.keypoint_names and list(a.cameras) == list(b.cameras)
     for name in ("n_detections", "keypoints", "keypoint_scores", "bboxes", "bbox_scores", "bbox_source"):
         np.testing.assert_array_equal(getattr(a.cameras["cam01"], name), getattr(b.cameras["cam01"], name))
+
+
+# --- seed_run ---------------------------------------------------------------------------------------
+
+def seed(trial, name="seeded"):
+    """Seed a new run folder from trial.run; returns (its path, the stages copied)."""
+    new_run = trial.tmp / name
+    return new_run, _seed_run(new_run, trial.run, stages=TEST_STAGES)
+
+
+def test_seed_then_same_inputs_skips_every_stage(trial):
+    call(trial)
+    new_run, copied = seed(trial)
+    assert copied == ["pose2d", FAKE]
+    assert sorted(snapshot(new_run)) == ["fake.txt", "pose2d.h5", "records/fake.json", "records/pose2d.json"]
+    for name in ("pose2d.h5", "fake.txt", "records/pose2d.json", "records/fake.json"):
+        assert (new_run / name).read_bytes() == (trial.run / name).read_bytes()
+    assert read_run_record(new_run / "records" / "pose2d.json").run_id == "run"    # the run that computed it
+    result = call(trial, output_dir=new_run)
+    assert outcomes(result) == {"pose2d": ("skipped", None), FAKE: ("skipped", None)}
+    assert (new_run / "inputs" / "calibration.json").read_bytes() == trial.calibration.read_bytes()
+
+
+def test_seed_then_recalibration_reruns_only_the_stage_reading_the_calibration(trial):
+    call(trial)
+    old_frozen = (trial.run / "inputs" / "calibration.json").read_bytes()
+    new_run, _ = seed(trial)
+    recalibrated = make_calibration(trial.tmp / "trial" / "calibration_new.json", translation=1.0)
+    result = call(trial, output_dir=new_run, calibration=recalibrated)
+    assert outcomes(result) == {"pose2d": ("skipped", None), FAKE: ("ran", "fingerprint differs")}
+    assert result["pose2d"]["record"].run_id == "run" and result[FAKE]["record"].run_id == "seeded"
+    assert (new_run / "inputs" / "calibration.json").read_bytes() == recalibrated.read_bytes()
+    assert (trial.run / "inputs" / "calibration.json").read_bytes() == old_frozen
+
+
+def test_seeded_run_survives_deleting_the_run_it_came_from(trial):
+    import shutil
+
+    call(trial)
+    new_run, _ = seed(trial)
+    call(trial, output_dir=new_run)
+    shutil.rmtree(trial.run)
+    assert outcomes(call(trial, output_dir=new_run)) == {"pose2d": ("skipped", None), FAKE: ("skipped", None)}
+    assert outcomes(call(trial, output_dir=new_run, config={FAKE: {"scale": 3.0}}))[FAKE] == ("ran", "fingerprint differs")
+
+
+@pytest.mark.parametrize("damage", ["pose2d failed", "pose2d altered", "fake failed", "fake altered"])
+def test_seed_stops_at_a_failed_or_altered_stage(trial, damage):
+    call(trial)
+    stage = POSE2D if damage.startswith("pose2d") else FAKE_STAGE
+    if damage.endswith("failed"):
+        record = read_run_record(trial.run / stage.record_file)
+        write_run_record(trial.run / stage.record_file, dataclasses.replace(record, status="failed"))
+    else:
+        with open(trial.run / stage.output_file, "ab") as f:
+            f.write(b"altered")
+    new_run, copied = seed(trial)
+    expected = [] if stage is POSE2D else ["pose2d"]
+    assert copied == expected
+    assert sorted(snapshot(new_run)) == sorted(n for s in TEST_STAGES if s.name in expected
+                                               for n in (s.output_file, s.record_file))
+
+
+def test_seed_refuses_a_non_empty_new_run(trial):
+    call(trial)
+    new_run = trial.tmp / "seeded"
+    new_run.mkdir()
+    (new_run / "notes.txt").write_text("x")
+    with pytest.raises(ValueError, match="exists and is not an empty folder"):
+        _seed_run(new_run, trial.run, stages=TEST_STAGES)
+    assert [p.name for p in new_run.iterdir()] == ["notes.txt"]
