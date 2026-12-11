@@ -1,0 +1,81 @@
+"""Linear triangulation (DLT) and reprojection error, shared by the ids methods and, later, the
+triangulation stage.
+
+The functions work with any consistent pair of 2D coordinates and (3, 4) projection matrices:
+normalised image coordinates with P = [R | t] (camera.normalised_projection_matrix), or
+undistorted pixels with P = K [R | t]. The ids methods pass normalised coordinates with [R | t].
+There is no Hartley normalisation of the 2D points (H&Z 2004, sec. 4.4.4): normalised image
+coordinates are already of order 1.
+"""
+
+import numpy as np
+
+from go2kin_core.methods.camera import project_points
+
+
+def build_dlt_rows(points_2d, weights, projections):
+    """Weighted DLT system, one per 3D point (Hartley & Zisserman 2004, sec. 12.2).
+
+    points_2d   : float (N, C, 2), 2D coordinates per point and camera (normalised image
+                  coordinates for the ids methods); any value, even NaN, where the weight is 0
+    weights     : float (N, C), weight of each view, >= 0; 0 = view not used
+    projections : float64 (C, 3, 4), projection matrices matching points_2d, world in metres
+    returns     : float64 (N, 2C, 4), rows x*p3 - p1 and y*p3 - p2 for each view; zero rows
+                  for views not used
+    """
+    weights = np.asarray(weights, dtype=np.float64)
+    used = weights > 0                                                        # (N, C)
+    xy = np.where(used[..., None], points_2d, 0.0).astype(np.float64)         # (N, C, 2), unused -> 0
+    x, y = xy[..., 0:1], xy[..., 1:2]                                         # (N, C, 1)
+    p1, p2, p3 = projections[:, 0], projections[:, 1], projections[:, 2]      # (C, 4)
+    row_x = weights[..., None] * (x * p3 - p1)                                # (N, C, 4)
+    row_y = weights[..., None] * (y * p3 - p2)
+    return np.concatenate([row_x, row_y], axis=1)                             # (N, 2C, 4)
+
+
+def solve_homogeneous(A):
+    """Least-squares solution of A X = 0 with |X| = 1 (Hartley & Zisserman 2004, sec. A5.3).
+
+    A       : float64 (N, 2C, 4), one system per point, finite
+    returns : float64 (N, 3), points in world coordinates (metres)
+    """
+    _, _, Vt = np.linalg.svd(A)              # all N systems at once
+    return Vt[:, -1, :3] / Vt[:, -1, 3:]     # last right singular vector, dehomogenised
+
+
+def triangulate_linear(points_2d, weights, projections):
+    """Linear triangulation of each point from its used views: build_dlt_rows then
+    solve_homogeneous (Hartley & Zisserman 2004, sec. 12.2), for the points with at least 2 used
+    views (ours, session 4d: the rule and its NaN).
+
+    A view is used when its weight is > 0 and its 2D point is finite.
+
+    points_2d   : float (N, C, 2), 2D coordinates per point and camera; NaN where missing
+    weights     : float (N, C), weight of each view, >= 0; 0 = view not used (1 = unweighted)
+    projections : float64 (C, 3, 4), projection matrices matching points_2d, world in metres
+    returns     : float64 (N, 3), world points, metres; NaN where fewer than 2 views are used
+    """
+    points_2d = np.asarray(points_2d, dtype=np.float64)
+    finite = np.all(np.isfinite(points_2d), axis=-1)                          # (N, C)
+    weights = np.where(finite, np.asarray(weights, dtype=np.float64), 0.0)    # (N, C)
+    ok = (weights > 0).sum(axis=1) >= 2                                       # (N,)
+    out = np.full((points_2d.shape[0], 3), np.nan)
+    if ok.any():
+        out[ok] = solve_homogeneous(build_dlt_rows(points_2d[ok], weights[ok], projections))
+    return out
+
+
+def reprojection_errors(points_3d, points_2d, weights, projections):
+    """Distance between each observation and the projection of its 3D point (Hartley &
+    Zisserman 2004, sec. 12.1, the geometric error).
+
+    points_3d   : float (N, 3), world points, metres; NaN where missing
+    points_2d   : float (N, C, 2), observed 2D coordinates per point and camera
+    weights     : float (N, C), weight of each view; 0 = view not used
+    projections : float64 (C, 3, 4), projection matrices matching points_2d
+    returns     : float64 (N, C), distance in the units of points_2d (radians, small-angle, for
+                  normalised image coordinates); NaN where the view is not used or a point is NaN
+    """
+    projected = np.stack([project_points(points_3d, P) for P in projections], axis=1)   # (N, C, 2)
+    errors = np.linalg.norm(projected - points_2d, axis=-1)                              # (N, C)
+    return np.where(np.asarray(weights) > 0, errors, np.nan)
