@@ -14,12 +14,9 @@ model file hashes and FINGERPRINT_LIBRARIES versions. pose2d_run_fingerprint giv
 Entry point: pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None).
 """
 
-import importlib.metadata
 import platform
-import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor
-from datetime import datetime
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -36,6 +33,7 @@ from go2kin_core.formats.video import read_video_info
 from go2kin_core.methods.pose2d_methods import estimate_poses
 from go2kin_core.pipeline.fingerprint import fingerprint
 from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
+from go2kin_core.pipeline.run_environment import command_output, distribution_version, git_state, now
 
 STAGE = "pose2d"
 SPEC_VERSION = "0.1"
@@ -215,10 +213,6 @@ def _process_camera(video, detection_interval, models, n_keypoints, device, buil
 # The stage
 # ---------------------------------------------------------------------------------------------
 
-def _now():
-    return datetime.now().astimezone()
-
-
 def pose2d_parameters(config):
     """Validate the config dict; returns {name: {"value", "source"}} with source "default" or "user"."""
     config = {} if config is None else dict(config)
@@ -237,39 +231,13 @@ def pose2d_parameters(config):
     return parameters
 
 
-def _distribution_version(name):
-    try:
-        return importlib.metadata.version(name)
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
-def _command_output(args):
-    """stdout of a command, stripped, or None if it cannot run or fails."""
-    try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return result.stdout.strip() if result.returncode == 0 else None
-
-
-def _git_state():
-    """(commit, dirty) of the git checkout go2kin_core runs from; (None, None) if not a checkout."""
-    folder = str(Path(go2kin_core.__file__).resolve().parent)
-    commit = _command_output(["git", "-C", folder, "rev-parse", "HEAD"])
-    if not commit:
-        return None, None
-    status = _command_output(["git", "-C", folder, "status", "--porcelain", "--untracked-files=no"])
-    return commit, None if status is None else bool(status)
-
-
 def gpu_info(device):
     """(name, driver version) of the GPU a "cuda" / "cuda:<id>" device runs on, from nvidia-smi;
     (None, None) on CPU or if nvidia-smi is not available."""
     if not device.startswith("cuda"):
         return None, None
     index = int(device.split(":")[1]) if ":" in device else 0
-    out = _command_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
+    out = command_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"])
     lines = out.splitlines() if out else []
     if index >= len(lines):
         return None, None
@@ -283,7 +251,7 @@ def software_versions():
     import h5py
     import onnxruntime
 
-    commit, dirty = _git_state()
+    commit, dirty = git_state()
     return {
         "go2kin_core": go2kin_core.__version__,
         "git_commit": commit,
@@ -292,13 +260,13 @@ def software_versions():
         "numpy": np.__version__,
         "h5py": h5py.__version__,
         "av": av.__version__,
-        "rtmlib": _distribution_version("rtmlib"),
+        "rtmlib": distribution_version("rtmlib"),
         "onnxruntime": onnxruntime.__version__,
         "opencv": cv2.__version__,
         # Which packages provide the onnxruntime and cv2 modules (both pairs share one folder).
-        "onnxruntime_distributions": {name: _distribution_version(name) for name in ("onnxruntime", "onnxruntime-gpu")
-                                      if _distribution_version(name) is not None},
-        "opencv_distributions": {name: _distribution_version(name) for name in
+        "onnxruntime_distributions": {name: distribution_version(name) for name in ("onnxruntime", "onnxruntime-gpu")
+                                      if distribution_version(name) is not None},
+        "opencv_distributions": {name: distribution_version(name) for name in
                                  ("opencv-python", "opencv-contrib-python")},
     }
 
@@ -417,7 +385,7 @@ def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_ha
 
 def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resolve, build):
     """pose2d_run with the model resolver and builder as arguments (tests pass fakes)."""
-    started = _now()
+    started = now()
     output_dir = Path(output_dir)
     if not output_dir.is_absolute():
         raise ValueError(f"pose2d: output_dir must be absolute, got {output_dir}")
@@ -497,7 +465,7 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
 
 def _record(run_id, status, started, paths, hashes, outputs, parameters, models, software, execution,
             fingerprint_value, warnings, qa):
-    finished = _now()
+    finished = now()
     return RunRecord(
         stage=STAGE,
         spec_version=SPEC_VERSION,
