@@ -22,8 +22,9 @@ from go2kin_core.formats.calibration import read_calibration
 from go2kin_core.formats.hashing import sha256_file
 from go2kin_core.formats.run_record import read_run_record
 from go2kin_core.formats.sync import read_sync
-from go2kin_core.pipeline import pose2d_stage
+from go2kin_core.pipeline import ids_stage, pose2d_stage
 from go2kin_core.pipeline.config import load_config, validate_config
+from go2kin_core.pipeline.ids_stage import ids_run, ids_run_fingerprint
 from go2kin_core.pipeline.pose2d_stage import pose2d_run, pose2d_run_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,8 @@ class Stage:
 STAGES = (
     Stage(name=pose2d_stage.STAGE, output_file=pose2d_stage.OUTPUT_FILE, record_file=pose2d_stage.RECORD_FILE,
           reads=(), fingerprint=pose2d_run_fingerprint, run=pose2d_run),
+    Stage(name=ids_stage.STAGE, output_file=ids_stage.OUTPUT_FILE, record_file=ids_stage.RECORD_FILE,
+          reads=("calibration", "sync"), fingerprint=ids_run_fingerprint, run=ids_run),
 )
 
 
@@ -152,6 +155,7 @@ def _process_trial(videos, calibration, sync, output_dir, config, device, worker
         if not earlier_ran:                       # nothing downstream of a rerun may look current
             _remove_stage_files(stages[i:], output_dir)
             earlier_ran = True
+        logger.info("%s: starting (%s)", stage.name, reason)
         try:
             record = stage.run(videos=videos, output_dir=output_dir, config=section, device=device,
                                workers=workers, video_hashes=hashes, **inputs)

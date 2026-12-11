@@ -291,4 +291,42 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   }
 }
 ```
- 
+
+### ids (association and tracking)
+
+Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
+
+| Block | Content |
+| --- | --- |
+| `inputs` | `pose2d`: `{file: "pose2d.h5", sha256}`; `calibration` and `sync`: `{file, sha256}` of the run's frozen `inputs/calibration.json` and `inputs/sync.json`. A failed record lists only the files hashed before the failure. |
+| `outputs` | `ids`: `{file: "ids.h5", sha256}` |
+| `parameters` | `duplicate_threshold` (unitless), `pair_threshold_rad` (radians), `track_distance_m` (metres), `track_memory_s` and `min_time_seen_s` (seconds). Defaults and reasons: `docs/parameters.md`. |
+| `fixed` | `duplicate_keypoint_score`, `joint_score`, `min_shared_joints`, `min_cameras` (`FIXED["ids"]`); `association_keypoints`, the pose model's list, with source `model facts <facts file>: <its source>`; `undistort_max_iterations`, `undistort_tolerance_px`, `round_trip_tolerance_px` (the constants of `methods/camera.py`). Each `{value, source}` (`docs/parameters.md`). |
+| `models` | `{}`. The pose model is identified by its SHA-256 in `records/pose2d.json`, which the stage reads to find the association keypoints; it is covered by the hash of `pose2d.h5`. |
+| `software` | `go2kin_core`, `git_commit`, `git_dirty`, `python`, `numpy`, `h5py`, `scipy`, `opencv` (module versions) |
+| `execution` | `{}`: the stage runs on the CPU, in the calling process; `device` and `workers` are not used. |
+| `qa` | see below |
+
+`qa`, every count over the frames of the common timeline (`ids.md`, Conventions):
+
+| Field | Meaning |
+| --- | --- |
+| `n_frames`, `fps` | F, the length of the common timeline, and its frame rate (Hz) |
+| `duplicates_marked` | camera ID → detections marked in `duplicate_of` |
+| `frames_by_person_count` | `"0"`, `"1"`, `"2"`, `"3_or_more"` → number of frames with that many persons, after short tracks are removed |
+| `tracks` | one entry per person of the file, in its order: `first_frame`, `last_frame`, `frames_seen` |
+| `mean_cameras_per_person` | mean number of cameras seeing a person, over the frames and persons seen; `null` if none |
+| `unassigned_detections` | camera ID → detections neither marked as duplicates nor in a person, after short tracks are removed |
+| `pair_cost_rad` | `median` and `p95` of `pair_cost` over the frames and persons seen (radians); `null` if none |
+| `pair_cost_px` | the same in pixels, times `focal_length_px`, the median focal length of the trial's cameras; for readers only, nothing is computed from it |
+| `pair_threshold_px` | `pair_threshold_rad` × `focal_length_px`; for readers only |
+| `pairs_behind_camera` | detection pairs refused because a shared joint triangulates at or behind a camera, and whose cost is at or under the threshold (so the threshold alone would have allowed them): `associate_frame`'s `n_pairs_behind`, summed over the frames |
+| `same_camera_conflicts` | groups holding two detections of one camera, counted once per camera and group, summed over the frames |
+| `largest_matched_distance_m` | largest distance at which a person was matched to its track (metres); `null` if none |
+| `longest_gap_bridged_frames` | longest run of frames in which a track was not seen and then continued |
+| `short_tracks_removed` | `tracks` removed for being seen less than `min_time_seen_s`, and the `frames` they were seen in |
+| `points_not_undistorted` | keypoints that `undistort_points` returned as NaN (the round trip failed); they take no part |
+
+**Fingerprint:** the SHA-256 of `pose2d.h5`, of the calibration and of the sync; the parameter values; the `fixed` values (without their sources, so the association keypoints and the undistortion constants are in); `spec_version`; no model hashes; and the versions of `scipy` (assignments and groups) and `opencv` (undistortion) (`FINGERPRINT_LIBRARIES`). A recalibration therefore reruns ids but not pose2d.
+
+**Warnings:** one line when `same_camera_conflicts` is above 0, one when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).

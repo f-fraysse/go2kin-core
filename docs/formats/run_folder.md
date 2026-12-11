@@ -21,8 +21,10 @@ The core knows nothing above this folder. Where run folders live, which run is c
 │   ├── calibration.json           frozen copy of the file passed in (when one is passed)
 │   └── sync.json                  frozen copy of the file passed in (when one is passed)
 ├── pose2d.h5                      one output file per stage
+├── ids.h5
 └── records/
-    └── pose2d.json                one run record per stage
+    ├── pose2d.json                one run record per stage
+    └── ids.json
 ```
 
 | File | Written by | Format |
@@ -31,8 +33,10 @@ The core knows nothing above this folder. Where run folders live, which run is c
 | `inputs/sync.json` | `process_trial`, when a sync file is passed | `sync.md` |
 | `pose2d.h5` | the pose2d stage (detection and 2D pose) | `pose2d.md` |
 | `records/pose2d.json` | the pose2d stage, also when it fails | `run_record.md` |
+| `ids.h5` | the ids stage (association and tracking); reads `pose2d.h5`, `records/pose2d.json` (the pose model's identity), `inputs/calibration.json` and `inputs/sync.json` | `ids.md` |
+| `records/ids.json` | the ids stage, also when it fails | `run_record.md` |
 
-Today the pipeline has one stage, pose2d. Each later stage adds its output file and its record.
+Today the pipeline has two stages, in this order: pose2d, then ids. Each later stage adds its output file and its record.
 
 ## Rules
 
@@ -78,13 +82,13 @@ Why a stage ran is one of six fixed reasons:
 
 If a stage fails, it writes its record with status `failed` and no output file, later stages do not run, and the error is raised. Calling `process_trial` again with the same arguments resumes from that stage.
 
-`process_trial` returns, in pipeline order, each stage's outcome (`skipped`, `ran`, or `not run` for stages after `stop_after`), the reason when it ran, and its run record when there is one. It logs one line per stage with the same information (logger `go2kin_core.pipeline.runner`).
+`process_trial` returns, in pipeline order, each stage's outcome (`skipped`, `ran`, or `not run` for stages after `stop_after`), the reason when it ran, and its run record when there is one. It logs one line per stage with the same information, and one line `<stage>: starting (<reason>)` when a stage starts to run (logger `go2kin_core.pipeline.runner`).
 
 ### Seeding a run from an earlier one
 
 `seed_run(new_run, from_run)` starts a new run folder (one that does not exist or is empty) from an earlier run. For each stage in pipeline order, while the stage's record in `from_run` is `completed` and its output file's SHA-256 matches the record, it copies the output file and the record, byte for byte. It stops at the first stage that is missing, failed or altered.
 
-`inputs/` is not copied: the new run freezes whatever files `process_trial` is then given. That is the point after a recalibration: seed, then call `process_trial` on the new folder with the new calibration; the stages whose fingerprint does not cover the calibration (pose2d) are skipped, the rest run. The new run does not depend on the old one, which can be deleted.
+`inputs/` is not copied: the new run freezes whatever files `process_trial` is then given. That is the point after a recalibration: seed, then call `process_trial` on the new folder with the new calibration; the stages whose fingerprint does not cover the calibration (pose2d) are skipped, the rest (ids, which reads the calibration) run. The new run does not depend on the old one, which can be deleted.
 
 **A seeded stage is recognised by its record's `run_id`.** A copied record keeps the `run_id` of the run that computed the stage, so in a seeded run it differs from the folder's name. No other field marks it.
 

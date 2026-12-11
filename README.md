@@ -33,4 +33,4 @@ Uninstall both first: the two packages write the same `onnxruntime/` folder, so 
     )
     results["pose2d"]["outcome"]                               # "ran" or "skipped"
 
-The pipeline has only the pose2d stage (detection and 2D pose) today, and `stop_after="pose2d"` runs it without calibration or sync (`calibration=None, sync=None`).
+The pipeline has two stages today: pose2d (detection and 2D pose, `pose2d.h5`) and ids (association and tracking, `ids.h5`), which reads the calibration and the sync. `stop_after="pose2d"` runs pose2d alone, without calibration or sync (`calibration=None, sync=None`).

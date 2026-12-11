@@ -4,7 +4,7 @@ Reads <regression dir>/regression_index.json. For each trial (all, or those name
 --trials) it calls process_trial on the trial's converted videos, calibration.json and
 sync.json, with the video SHA-256 values from the trial's adapter_record.json, and writes to
 
-    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, records/)
+    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, ids.h5, records/)
     <regression dir>/<trial>/runs/<run name>.log   this tool's log of the run, appended to on each call
 
 The log sits beside the run folder so that the run folder holds only what the core wrote.
@@ -63,7 +63,7 @@ def close_logger(logger):
 
 
 def run_trial(regression_dir, trial, detection_interval, run_id, device, workers):
-    """Run the pipeline on one trial; returns True if every stage is skipped or completed."""
+    """Run the pipeline on one trial; returns True if every stage's record is completed."""
     trial_dir = regression_dir / trial
     runs_dir = trial_dir / "runs"
     output_dir = runs_dir / run_id
@@ -91,19 +91,28 @@ def run_trial(regression_dir, trial, detection_interval, run_id, device, workers
 
     for stage, result in results.items():
         logger.info(f"stage {stage}: {result['outcome']}" + (f" ({result['reason']})" if result["reason"] else ""))
-    record = results["pose2d"]["record"]
-    logger.info(f"pose2d record: run_id {record.run_id}, duration {record.duration_s:.1f} s; "
-                f"fingerprint {record.fingerprint}")
-    logger.info(f"gpu {record.execution['gpu']}, driver {record.execution['driver']}")
-    for cam_id, providers in record.execution["providers"].items():
+    pose2d = results["pose2d"]["record"]
+    logger.info(f"gpu {pose2d.execution['gpu']}, driver {pose2d.execution['driver']}")
+    for cam_id, providers in pose2d.execution["providers"].items():
         logger.info(f"{cam_id}: providers {providers}")
-    for cam_id, qa in record.qa.items():
-        logger.info(f"{cam_id}: qa {json.dumps(qa)}")
-    for warning in record.warnings:
-        logger.warning(warning)
-    logger.info(f"status {record.status}")
+    completed = True
+    for stage, result in results.items():
+        record = result["record"]
+        if record is None:
+            continue
+        logger.info(f"{stage} record: run_id {record.run_id}, duration {record.duration_s:.1f} s; "
+                    f"fingerprint {record.fingerprint}")
+        if stage == "pose2d":
+            for cam_id, qa in record.qa.items():
+                logger.info(f"{cam_id}: qa {json.dumps(qa)}")
+        else:
+            logger.info(f"{stage}: qa {json.dumps(record.qa)}")
+        for warning in record.warnings:
+            logger.warning(f"{stage}: {warning}")
+        logger.info(f"{stage}: status {record.status}")
+        completed = completed and record.status == "completed"
     close_logger(logger)
-    return record.status == "completed"
+    return completed
 
 
 def main(argv=None):

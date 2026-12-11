@@ -51,13 +51,22 @@ class FakeSession:
 
 
 def fake_facts(role):
-    data = {"role": role}
+    sha256 = ("1" if role == "detector" else "2") * 64
+    data = {"role": role, "sha256": sha256}       # what a pose2d record's models block needs for the ids stage
     if role == "pose":
         data.update(keypoint_set="FAKE_3", keypoint_names={"value": list(NAMES), "source": "tests"},
                     association_keypoints={"value": list(NAMES), "source": "tests"})
     return ModelFacts(name=f"fake {role}", role=role, url=f"https://example.org/{role}.zip",
-                      file=f"{role}.onnx", sha256=("1" if role == "detector" else "2") * 64,
+                      file=f"{role}.onnx", sha256=sha256,
                       input_size=(64, 64), inputs=[], outputs=[], data=data, facts_file=f"{role}.json")
+
+
+def fake_find_facts(sha256):
+    """Stands in for find_model_facts in the ids stage: the facts of the fake pose model."""
+    facts = fake_facts("pose")
+    if sha256 != facts.sha256:
+        raise ValueError(f"no model facts file for a model with SHA-256 {sha256}: unknown model file")
+    return facts
 
 
 def fake_resolve(url, role):
