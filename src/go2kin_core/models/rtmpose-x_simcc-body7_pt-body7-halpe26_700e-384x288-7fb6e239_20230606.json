@@ -137,5 +137,22 @@
       "right_heel"
     ],
     "source": "rtmlib 0.0.16 visualization/skeleton/halpe26.py:4-154 (keypoint_info, ids 0-25)"
+  },
+  "association_keypoints": {
+    "value": [
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle"
+    ],
+    "source": "ours: the 12 limb joints used in the association and tracking tests of sessions 4a to 4c (10 Dec 2026)"
   }
 }

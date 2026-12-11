@@ -17,7 +17,9 @@ Top-level fields (all required, no others):
   read from the graph; a shape entry is an int or a symbolic dimension name).
 - detector: preprocessing, filtering (objects).
 - pose: preprocessing, decoding (objects), keypoint_set (string),
-  keypoint_names ({value: list of strings, source}).
+  keypoint_names ({value: list of strings, source}), association_keypoints
+  ({value: list of names, source}: the keypoints the ids stage uses to associate
+  and track people; at least 3 names, no repeats, each one in keypoint_names).
 The filtering, preprocessing and decoding objects are records for the run
 record and are validated only as objects of {value, source}.
 """
@@ -39,13 +41,16 @@ from go2kin_core.formats._json import (
 
 KIND = "go2kin.model_facts"
 ROLES = ("detector", "pose")
+# Fewest association keypoints a pose model may list (session 4d prompt, Step 1):
+# the ids stage triangulates and compares at least this many joints per person.
+MIN_ASSOCIATION_KEYPOINTS = 3
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 _COMMON_KEYS = ("schema_version", "kind", "name", "role", "url", "url_source", "file", "sha256",
                 "input_size", "inputs", "outputs")
 _ROLE_KEYS = {
     "detector": ("preprocessing", "filtering"),
-    "pose": ("preprocessing", "decoding", "keypoint_set", "keypoint_names"),
+    "pose": ("preprocessing", "decoding", "keypoint_set", "keypoint_names", "association_keypoints"),
 }
 
 
@@ -96,6 +101,22 @@ def _check_io(value, source, field):
     return value
 
 
+def _check_association_keypoints(value, keypoint_names, source):
+    field = "association_keypoints.value"
+    names = _check_value_source(value, source, "association_keypoints")
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        fail(source, field, "expected a list of keypoint names")
+    if len(names) < MIN_ASSOCIATION_KEYPOINTS:
+        fail(source, field, f"expected at least {MIN_ASSOCIATION_KEYPOINTS} names, got {len(names)}")
+    seen = set()
+    for name in names:
+        if name in seen:
+            fail(source, field, f"name {name!r} is repeated")
+        seen.add(name)
+        if name not in keypoint_names:
+            fail(source, field, f"name {name!r} is not in keypoint_names")
+
+
 def model_facts_from_dict(d, source=DICT_SOURCE):
     """Validate a model facts dict and return a ModelFacts. Raises ValueError naming the field."""
     check_header(d, KIND, source)
@@ -127,6 +148,7 @@ def model_facts_from_dict(d, source=DICT_SOURCE):
             fail(source, "keypoint_names.value", "expected a non-empty list of strings")
         if len(set(names)) != len(names):
             fail(source, "keypoint_names.value", "duplicate names")
+        _check_association_keypoints(d["association_keypoints"], names, source)
 
     return ModelFacts(name=d["name"], role=role, url=d["url"], file=d["file"], sha256=sha256,
                       input_size=(size[0], size[1]), inputs=inputs, outputs=outputs, data=d)

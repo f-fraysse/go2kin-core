@@ -6,7 +6,7 @@ The processing core of Go2Kin v2: calibrated, synchronised multi-camera video in
 
 | Layer | Folder | What | May import |
 |---|---|---|---|
-| 1 methods | `src/go2kin_core/methods/` | The maths: plain functions on arrays | NumPy, SciPy only; nothing from formats or pipeline |
+| 1 methods | `src/go2kin_core/methods/` | The maths: plain functions on arrays | NumPy, SciPy; OpenCV in methods/camera.py only (the camera model); nothing from formats or pipeline |
 | 2 formats | `src/go2kin_core/formats/` | One reader and one writer per file format | methods |
 | 3 pipeline | `src/go2kin_core/pipeline/` | Pipeline runner: stage wrappers, `process_trial`, config, run records, reuse | formats, methods |
 | — adapters | `src/go2kin_core/adapters/` | Import from other sources (Go2Kin v1, LBMC) into core input files | formats, methods |

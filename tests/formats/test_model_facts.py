@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 
@@ -6,6 +7,7 @@ from go2kin_core.formats.model_facts import (
     find_model_facts,
     model_facts_from_dict,
     packaged_model_facts,
+    read_model_facts,
 )
 
 DETECTOR_SHA = "8e9ea96a176bd48501eaaa77216e49ee30794d2f8ba80c7b9862beca4ea972da"
@@ -99,6 +101,54 @@ def test_rejects_constant_without_source():
     d["filtering"]["rtmlib_score_threshold"] = {"value": 0.3}
     with pytest.raises(ValueError, match="filtering.rtmlib_score_threshold.source"):
         model_facts_from_dict(d)
+
+
+ASSOCIATION_KEYPOINTS = ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_wrist",
+                         "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle",
+                         "right_ankle"]
+
+
+def _pose_dict():
+    return copy.deepcopy(find_model_facts(POSE_SHA).data)
+
+
+def test_pose_facts_association_keypoints():
+    entry = find_model_facts(POSE_SHA).data["association_keypoints"]
+    assert entry["value"] == ASSOCIATION_KEYPOINTS
+    assert entry["source"].startswith("ours:")
+
+
+def test_rejects_pose_without_association_keypoints():
+    d = _pose_dict()
+    del d["association_keypoints"]
+    with pytest.raises(ValueError, match="association_keypoints: missing required field"):
+        model_facts_from_dict(d)
+
+
+def test_rejects_fewer_than_three_association_keypoints():
+    d = _pose_dict()
+    d["association_keypoints"]["value"] = ["left_hip", "right_hip"]
+    with pytest.raises(ValueError, match="association_keypoints.value: expected at least 3 names, got 2"):
+        model_facts_from_dict(d)
+
+
+def test_rejects_repeated_association_keypoint():
+    d = _pose_dict()
+    d["association_keypoints"]["value"] = ["left_hip", "right_hip", "left_knee", "left_hip"]
+    with pytest.raises(ValueError, match="association_keypoints.value: name 'left_hip' is repeated"):
+        model_facts_from_dict(d)
+
+
+def test_rejects_unknown_association_keypoint_naming_the_file(tmp_path):
+    d = _pose_dict()
+    d["association_keypoints"]["value"] = ["left_hip", "right_hip", "left_pinky"]
+    path = tmp_path / "pose_facts.json"
+    path.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(ValueError) as info:
+        read_model_facts(path)
+    message = str(info.value)
+    assert str(path) in message
+    assert "association_keypoints.value: name 'left_pinky' is not in keypoint_names" in message
 
 
 def test_rejects_wrong_kind():
