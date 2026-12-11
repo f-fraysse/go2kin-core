@@ -146,6 +146,21 @@ def assign_one_to_one(costs):
     return rows[keep], cols[keep]
 
 
+def assign_camera_pair(costs, pair_threshold_rad):
+    """The accepted pairs of one camera pair (ours, decided 11 Dec 2026): the entries costing
+    more than pair_threshold_rad are forbidden first, then the one-to-one assignment
+    (assign_one_to_one) is solved over the entries that remain. Nothing is dropped after the
+    assignment, so it cannot spend a detection on a pair the threshold would remove.
+
+    costs              : float (Di, Dj), from pair_costs, radians; NaN = no pair
+    pair_threshold_rad : float, radians; an entry equal to it is still allowed
+    returns            : (rows, cols), int (M,) each, the accepted pairs
+    """
+    costs = np.asarray(costs, dtype=np.float64)
+    allowed = costs <= pair_threshold_rad                                          # (Di, Dj), NaN -> False
+    return assign_one_to_one(np.where(allowed, costs, np.nan))
+
+
 def group_pairs(pair_cameras, pair_detections, n_cameras, n_slots):
     """Groups of detections: detections are nodes, accepted pairs are edges, and each connected
     component is one group (scipy.sparse.csgraph.connected_components).
@@ -250,9 +265,10 @@ def persons_from_groups(group_of, pair_cameras, pair_detections, pair_costs, min
 def associate_frame(points, scores, available, projections, association_joints, joint_score,
                     min_shared_joints, pair_threshold_rad, min_cameras):
     """Association of one frame (ours, classical; sessions 4a and 4b): pair costs for each pair
-    of cameras i < j (pair_costs), a one-to-one assignment per camera pair (assign_one_to_one),
-    then the assigned pairs whose cost is above pair_threshold_rad are dropped; groups
-    (group_pairs), same-camera conflicts (resolve_conflicts) and persons (persons_from_groups).
+    of cameras i < j (pair_costs); per camera pair, the pairs costing more than
+    pair_threshold_rad are forbidden, then a one-to-one assignment is solved over the rest
+    (assign_camera_pair); groups (group_pairs), same-camera conflicts (resolve_conflicts) and
+    persons (persons_from_groups).
 
     points      : float (C, D, K, 2), normalised image coordinates; NaN where missing
     scores      : float (C, D, K), keypoint scores
@@ -261,7 +277,8 @@ def associate_frame(points, scores, available, projections, association_joints, 
     association_joints : int (J,), indices of the association joints in K
     joint_score        : float, a joint counts in a pair when it scores above this in both views
     min_shared_joints  : int, fewer shared joints than this: no pair
-    pair_threshold_rad : float, radians (pixels / focal length); pairs costing more are dropped
+    pair_threshold_rad : float, radians (pixels / focal length); pairs costing more are
+                         forbidden before the assignment
     min_cameras        : int, fewest cameras a person is seen by
     returns     : (person_detections int32 (P, C), -1 if none; person_n_pairs int32 (P,);
                    person_mean_cost float64 (P,), radians; n_conflicts int)
@@ -277,12 +294,10 @@ def associate_frame(points, scores, available, projections, association_joints, 
             cost = pair_costs(points[i, di], scores[i, di], points[j, dj], scores[j, dj],
                               projections[i], projections[j], association_joints, joint_score,
                               min_shared_joints)                                   # (Di, Dj)
-            rows, cols = assign_one_to_one(cost)
-            for r, k in zip(rows, cols):
-                if cost[r, k] <= pair_threshold_rad:
-                    cameras.append((i, j))
-                    detections.append((di[r], dj[k]))
-                    costs.append(cost[r, k])
+            for r, k in zip(*assign_camera_pair(cost, pair_threshold_rad)):
+                cameras.append((i, j))
+                detections.append((di[r], dj[k]))
+                costs.append(cost[r, k])
     pair_cameras = np.array(cameras, dtype=np.intp).reshape(-1, 2)
     pair_detections = np.array(detections, dtype=np.intp).reshape(-1, 2)
     costs = np.array(costs, dtype=np.float64)
