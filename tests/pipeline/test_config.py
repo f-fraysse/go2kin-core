@@ -36,7 +36,7 @@ def test_load_config_relative_path_rejected():
 
 
 def test_unknown_section_rejected():
-    with pytest.raises(ValueError, match=r"unknown sections \['pose3d'\] \(allowed: \['pose2d'\]\)"):
+    with pytest.raises(ValueError, match=r"unknown sections \['pose3d'\] \(allowed: \['ids', 'pose2d'\]\)"):
         validate_config({"pose3d": {}})
 
 

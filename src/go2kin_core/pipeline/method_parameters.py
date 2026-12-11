@@ -23,6 +23,29 @@ DEFAULTS = {
         "pose_model": ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
                        "rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.zip"),
     },
+    "ids": {
+        # Unitless (mean keypoint distance, px, over the square root of the larger box area, px); ours, empirical:
+        # session 4b, the 509 closest detection pairs of the five regression trials leave a gap from 0.033 to
+        # 0.144; a blind labelling of 31 pairs by Francois agreed with the rule on 30.
+        "duplicate_threshold": 0.1,
+        # Radians (small-angle: mean reprojection error of the shared association joints in both views, px, over
+        # the focal length, px); ours, empirical: 15 px at the 4K regression trials' median focal length
+        # (1978 px, 3840 x 2160), about 7.7 px at 1080p (f = 1008 px). Session 4b, in px: at 10, 15, 20 px,
+        # 2, 10, 37 frames of walk_001 had a wrong group. An angle, so it holds at any resolution, lens or zoom
+        # (decided 11 Dec 2026; value chosen by Francois, 11 Dec 2026). Pixels = value x focal length in px.
+        "pair_threshold_rad": 0.0076,
+        # Metres (mean 3D distance over shared association joints); ours, empirical: session 4c, the same person
+        # moves at most 0.25 m between frames (50 and 100 fps), two people are never closer than 1.65 m, and any
+        # value from about 0.3 to 1.5 m gives the same tracks.
+        "track_distance_m": 0.5,
+        # Seconds; ours, a choice (Francois, 10 Dec 2026), not a measured value: session 4c, only a bystander
+        # hidden for up to 4.5 s is affected.
+        "track_memory_s": 1.0,
+        # Seconds (frames in which a track has a person / frame rate); ours, empirical: session 4c, the seven
+        # tracks that are not real people are seen for 0.02 to 0.08 s, the next shortest for 0.42 s. Decided
+        # after the test, not run in it.
+        "min_time_seen_s": 0.1,
+    },
 }
 
 FIXED = {
@@ -32,6 +55,32 @@ FIXED = {
         "box_expansion": {
             "value": 1.25,
             "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
+        },
+    },
+    "ids": {
+        # Pose model keypoint score; ours, empirical: session 4b, with keypoints above 0.5 true duplicates and
+        # pairs of real people separate, with 0.1 they overlap. Belongs with duplicate_threshold.
+        "duplicate_keypoint_score": {
+            "value": 0.5,
+            "source": "ours, empirical: session 4b, keypoints above 0.5 separate true duplicates from pairs of "
+                      "real people; with 0.1 they overlap",
+        },
+        # Pose model keypoint score; ours: used in every test of sessions 4a to 4c, not varied; first taken from
+        # RapidPoseTriangulation's visibility threshold.
+        "joint_score": {
+            "value": 0.1,
+            "source": "ours: used in every test of sessions 4a to 4c, not varied; first taken from "
+                      "RapidPoseTriangulation's visibility threshold",
+        },
+        # Joints; ours: used in every test of sessions 4a to 4c, not varied.
+        "min_shared_joints": {
+            "value": 3,
+            "source": "ours: used in every test of sessions 4a to 4c, not varied",
+        },
+        # Cameras; the smallest number of views from which a 3D position can be computed.
+        "min_cameras": {
+            "value": 2,
+            "source": "the smallest number of views from which a 3D position can be computed",
         },
     },
 }
