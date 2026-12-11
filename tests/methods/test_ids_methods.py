@@ -7,12 +7,12 @@ Scene: four cameras on a square looking at the centre, with mild distortion
 
 import numpy as np
 import pytest
+from scipy.optimize import linear_sum_assignment
 
 from go2kin_core.methods.boxes import box_from_keypoints
 from go2kin_core.methods.camera import undistort_points
 from go2kin_core.methods.dlt import point_depths, project_points, reprojection_errors, triangulate_linear
 from go2kin_core.methods.ids_methods import (
-    assign_camera_pair,
     assign_one_to_one,
     associate_frame,
     duplicate_distances,
@@ -125,32 +125,46 @@ def test_duplicate_points_to_the_nearest_kept_detection():
 # Association
 # ---------------------------------------------------------------------------------------------
 
-def test_assign_one_to_one_forbids_nan_and_keeps_most_matches():
+def pairs(rows, cols):
+    return sorted(zip(rows.tolist(), cols.tolist()))
+
+
+def test_assign_one_to_one_never_chooses_nan():
     costs = np.array([[0.1, 0.2], [np.nan, 0.15]])
-    rows, cols = assign_one_to_one(costs)                  # 0-0 + 1-1 (0.25) beats 0-1 alone
-    assert sorted(zip(rows.tolist(), cols.tolist())) == [(0, 0), (1, 1)]
-    rows, cols = assign_one_to_one(np.array([[np.nan, 1.0, np.nan]]))
-    assert (rows.tolist(), cols.tolist()) == ([0], [1])
-    rows, cols = assign_one_to_one(np.full((2, 3), np.nan))
-    assert len(rows) == len(cols) == 0
+    assert pairs(*assign_one_to_one(costs, 1.0)) == [(0, 0), (1, 1)]    # worth 0.9 + 0.85 > 0.8
+    assert pairs(*assign_one_to_one(np.array([[np.nan, 1.0, np.nan]]), 2.0)) == [(0, 1)]
+    assert pairs(*assign_one_to_one(np.full((2, 3), np.nan), 1.0)) == []
 
 
-def test_threshold_comes_before_the_assignment():
+def test_good_pair_is_not_given_up_for_two_pairs_just_under_the_limit():
+    # walk_001 frame 120, cam02 (rows) with cam03 (columns), px at f = 1978 px (session 4f report,
+    # section 2). Subject-subject and operator-operator (worth 13.75 + 12.85) beat subject-subject,
+    # operator-stand and stand-operator (worth 13.75 + 0.03 + 0.27); the stand is left unpaired.
+    costs = np.array([[1.28, 11.29, 23.42],     # subject
+                      [14.16, 2.18, 15.00],     # operator
+                      [19.91, 14.76, 15.37]])   # stand
+    assert pairs(*assign_one_to_one(costs, 15.03)) == [(0, 0), (1, 1)]
+
+
+def test_assigning_first_then_dropping_is_not_the_rule():
     # The case of the 4d report: rows A, B; columns a, b. Assigning first would take A-b and B-a
-    # (two matches), then drop A-b; forbidding A-b first leaves A-a, the correct pair.
+    # (two matches), then drop A-b; the limit gives A-a, the correct pair, and leaves B unpaired.
     costs = np.array([[0.001, 0.5], [0.002, np.nan]])
     assert 0.5 > PAIR_THRESHOLD_RAD
-    rows, cols = assign_one_to_one(costs)                      # the old order's assignment
-    assert sorted(zip(rows.tolist(), cols.tolist())) == [(0, 1), (1, 0)]
-    rows, cols = assign_camera_pair(costs, PAIR_THRESHOLD_RAD)
-    assert (rows.tolist(), cols.tolist()) == ([0], [0])        # A-a; B unpaired
+    assert pairs(*assign_one_to_one(costs, PAIR_THRESHOLD_RAD)) == [(0, 0)]
 
 
-def test_cost_equal_to_the_threshold_is_accepted():
-    rows, cols = assign_camera_pair(np.array([[0.01, 0.0100001]]), 0.01)
-    assert (rows.tolist(), cols.tolist()) == ([0], [0])
-    rows, cols = assign_camera_pair(np.array([[0.0100001]]), 0.01)
-    assert len(rows) == 0
+def test_far_under_the_limit_is_the_minimum_cost_assignment():
+    costs = np.random.default_rng(0).uniform(0.0, 1.0, size=(4, 6))
+    expected = pairs(*linear_sum_assignment(costs))
+    assert pairs(*assign_one_to_one(costs, 1000.0)) == expected
+    assert pairs(*assign_one_to_one(costs.T, 1000.0)) == sorted((c, r) for r, c in expected)
+
+
+def test_cost_equal_to_the_limit_is_not_returned():
+    assert pairs(*assign_one_to_one(np.array([[0.01]]), 0.01)) == []
+    assert pairs(*assign_one_to_one(np.array([[0.0099999]]), 0.01)) == [(0, 0)]
+    assert pairs(*assign_one_to_one(np.array([[0.01, 0.0099999]]), 0.01)) == [(0, 1)]
 
 
 def test_group_pairs_connected_components():
@@ -455,6 +469,18 @@ def test_two_people_passing_more_than_the_limit_apart_do_not_swap():
     joints, present, identity = shuffled([a, b], seed=5)
     track_of, _ = track(joints, present)
     assert sorted(tracks_of_each_person(track_of, identity), key=min) == [{0}, {1}]
+
+
+def test_tracking_keeps_a_good_match_over_two_matches_just_under_the_limit():
+    # Frame 0: tracks 0 at x = 0 and 1 at x = 0.54 m. Frame 1: persons at x = 0.05 and -0.48 m.
+    # Distances: track 0 - person 0 0.05 m, track 0 - person 1 0.48 m, track 1 - person 0 0.49 m,
+    # track 1 - person 1 1.02 m (above the limit). Two matches (worth 0.02 + 0.01) lose to the
+    # good one (worth 0.45): person 0 continues track 0, person 1 starts track 2.
+    at = lambda x: walk((x, 0.0), (0.0, 0.0), 1)[0]                                # (12, 3)
+    joints = np.stack([np.stack([at(0.0), at(0.54)]), np.stack([at(0.05), at(-0.48)])])
+    track_of, match_distance = track(joints, np.ones((2, 2), bool))
+    assert track_of.tolist() == [[0, 1], [0, 2]]
+    assert match_distance[1, 0] == pytest.approx(0.05) and np.isnan(match_distance[1, 1])
 
 
 def one_person(joints, seen):

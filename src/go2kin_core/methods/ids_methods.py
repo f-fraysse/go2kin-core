@@ -137,40 +137,29 @@ def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_
     return np.where(behind, np.nan, cost), np.where(behind, cost, np.nan)
 
 
-def assign_one_to_one(costs):
-    """One-to-one assignment of rows to columns that minimises the total cost, where NaN entries
-    cannot be assigned (Kuhn 1955, Munkres 1957; scipy.optimize.linear_sum_assignment).
+def assign_one_to_one(costs, limit):
+    """One-to-one assignment of rows to columns with a limit, where leaving a row or column
+    unpaired has a cost set by the limit (Kuhn 1955, Munkres 1957, via
+    scipy.optimize.linear_sum_assignment; the cost of leaving one unpaired: ours, session 4f).
 
-    Among the assignments with the most allowed matches, the one with the lowest total cost:
-    forbidden entries are given the cost F = 1 + the sum of all allowed costs, so one forbidden
-    entry outweighs every allowed one together (ours, session 4d), then dropped.
+    An entry costing less than the limit is allowed; one at or above it, or NaN, cannot be
+    chosen. A chosen pair is worth limit - cost; an unpaired row or column is worth 0. The pairs
+    returned are those of the choice with the highest total worth: a pair barely under the
+    limit is worth almost nothing, so it cannot displace a good pair, and a row or column is
+    left unpaired when no pair is worth it. Solved as the minimum-cost assignment of the table
+    cost - limit, with 0 where an entry cannot be chosen; the chosen entries that cannot be
+    chosen are dropped. An entry equal to the limit is worth 0, the same as leaving both
+    unpaired, and is never returned.
 
-    costs   : float (R, Q), >= 0; NaN = forbidden
-    returns : (rows, cols), int (M,) each, the matched entries, all allowed
+    costs   : float (R, Q), >= 0, in the unit of limit; NaN = no pair
+    limit   : float, the largest cost a pair may have (excluded), same unit
+    returns : (rows, cols), int (M,) each, the chosen pairs, all costing less than limit
     """
-    costs = np.asarray(costs, dtype=np.float64)
-    allowed = np.isfinite(costs)
-    if not allowed.any():
-        return np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp)
-    forbidden = 1.0 + np.abs(costs[allowed]).sum()
-    rows, cols = linear_sum_assignment(np.where(allowed, costs, forbidden))
+    costs = np.asarray(costs, dtype=np.float64)                                    # (R, Q)
+    allowed = costs < limit                                                        # (R, Q), NaN -> False
+    rows, cols = linear_sum_assignment(np.where(allowed, costs - limit, 0.0))      # worth = -(cost - limit)
     keep = allowed[rows, cols]
     return rows[keep], cols[keep]
-
-
-def assign_camera_pair(costs, pair_threshold_rad):
-    """The accepted pairs of one camera pair (ours, decided 11 Dec 2026): the entries costing
-    more than pair_threshold_rad are forbidden first, then the one-to-one assignment
-    (assign_one_to_one) is solved over the entries that remain. Nothing is dropped after the
-    assignment, so it cannot spend a detection on a pair the threshold would remove.
-
-    costs              : float (Di, Dj), from pair_costs, radians; NaN = no pair
-    pair_threshold_rad : float, radians; an entry equal to it is still allowed
-    returns            : (rows, cols), int (M,) each, the accepted pairs
-    """
-    costs = np.asarray(costs, dtype=np.float64)
-    allowed = costs <= pair_threshold_rad                                          # (Di, Dj), NaN -> False
-    return assign_one_to_one(np.where(allowed, costs, np.nan))
 
 
 def group_pairs(pair_cameras, pair_detections, n_cameras, n_slots):
@@ -277,10 +266,11 @@ def persons_from_groups(group_of, pair_cameras, pair_detections, pair_costs, min
 def associate_frame(points, scores, available, projections, association_joints, joint_score,
                     min_shared_joints, pair_threshold_rad, min_cameras):
     """Association of one frame (ours, classical; sessions 4a and 4b): pair costs for each pair
-    of cameras i < j (pair_costs); per camera pair, the pairs costing more than
-    pair_threshold_rad are forbidden, then a one-to-one assignment is solved over the rest
-    (assign_camera_pair); groups (group_pairs), same-camera conflicts (resolve_conflicts) and
-    persons (persons_from_groups).
+    of cameras i < j (pair_costs); per camera pair, detections are paired one to one with
+    pair_threshold_rad as the limit (assign_one_to_one): only pairs costing less than it can be
+    chosen, and the pairs chosen are those whose total amount under it is largest, so a
+    detection is left unpaired when no pair is worth it; groups (group_pairs), same-camera
+    conflicts (resolve_conflicts) and persons (persons_from_groups).
 
     points      : float (C, D, K, 2), normalised image coordinates; NaN where missing
     scores      : float (C, D, K), keypoint scores
@@ -289,8 +279,9 @@ def associate_frame(points, scores, available, projections, association_joints, 
     association_joints : int (J,), indices of the association joints in K
     joint_score        : float, a joint counts in a pair when it scores above this in both views
     min_shared_joints  : int, fewer shared joints than this: no pair
-    pair_threshold_rad : float, radians (pixels / focal length); pairs costing more are
-                         forbidden before the assignment
+    pair_threshold_rad : float, radians (pixels / focal length); the limit of the assignment:
+                         the largest pair cost (excluded) and the cost of leaving a detection
+                         unpaired
     min_cameras        : int, fewest cameras a person is seen by
     returns     : (person_detections int32 (P, C), -1 if none; person_n_pairs int32 (P,);
                    person_mean_cost float64 (P,), radians; n_conflicts int;
@@ -311,7 +302,7 @@ def associate_frame(points, scores, available, projections, association_joints, 
                                            projections[i], projections[j], association_joints,
                                            joint_score, min_shared_joints)         # (Di, Dj) each
             n_pairs_behind += int(np.sum(behind_cost <= pair_threshold_rad))       # NaN -> not counted
-            for r, k in zip(*assign_camera_pair(cost, pair_threshold_rad)):
+            for r, k in zip(*assign_one_to_one(cost, pair_threshold_rad)):
                 cameras.append((i, j))
                 detections.append((di[r], dj[k]))
                 costs.append(cost[r, k])
@@ -389,8 +380,10 @@ def track_persons(joints, present, fps, track_memory_s, track_distance_m, min_sh
     - every track whose time since it was last seen, (s - last frame) / fps, is longer than
       track_memory_s is closed; a closed track is never matched again;
     - distances between the open tracks' remembered poses and the frame's persons
-      (pose_distances); entries above track_distance_m or with no distance are forbidden; a
-      one-to-one assignment (assign_one_to_one) matches tracks and persons;
+      (pose_distances); tracks and persons are matched one to one with track_distance_m as the
+      limit (assign_one_to_one): only distances less than it can be chosen, and the matches
+      chosen are those whose total amount under it is largest, so a person is left unmatched
+      when no match is worth it;
     - a matched person continues its track; an unmatched person starts a new track (new tracks
       numbered in order of creation, persons in row order).
 
@@ -421,8 +414,7 @@ def track_persons(joints, present, fps, track_memory_s, track_distance_m, min_sh
         if open_tracks and len(persons):
             distance = pose_distances(np.stack([last_pose[k] for k in open_tracks]), joints[s, persons],
                                       min_shared_joints)                           # (T_open, P_s)
-            distance = np.where(distance <= track_distance_m, distance, np.nan)    # forbidden: NaN
-            for r, c in zip(*assign_one_to_one(distance)):
+            for r, c in zip(*assign_one_to_one(distance, track_distance_m)):
                 k, p = open_tracks[r], persons[c]
                 track_of[s, p] = k
                 match_distance[s, p] = distance[r, c]
