@@ -338,12 +338,12 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "ids",
-  "spec_version": "0.1",
+  "spec_version": "0.2",
   "run_id": "pose2d_interval1",
   "status": "completed",
-  "started_at": "2026-12-11T15:36:05+10:30",
-  "finished_at": "2026-12-11T15:36:07+10:30",
-  "duration_s": 1.899198,
+  "started_at": "2026-12-11T16:23:22+10:30",
+  "finished_at": "2026-12-11T16:23:24+10:30",
+  "duration_s": 2.00052,
   "inputs": {
     "pose2d": {
       "file": "pose2d.h5",
@@ -436,7 +436,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "e1d37a2eafd72b268576beed504d1bd7f9670a4f",
+    "git_commit": "9cc0010a0ed985abdaf8d63223d23a1dbbf9e25a",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -445,7 +445,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
     "opencv": "4.11.0"
   },
   "execution": {},
-  "fingerprint": "sha256:9643fff0eb752b6b5239e109a6724a3943af87b66265f2f637483488fffdfdef",
+  "fingerprint": "sha256:afda97059bc43df550b1dad4212742e5fef5bb0045c3a9fba0061dabcd18486d",
   "warnings": [
     "1 keypoint(s) could not be undistorted (the round trip failed) and were left out"
   ],
