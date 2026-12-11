@@ -326,10 +326,11 @@ def test_ids_fingerprint_ignores_sources_and_recorded_only_libraries():
 
 
 def test_ids_fingerprint_value_pinned():
-    # Session 4e code. Moving defaults or fixed values between files must not change it.
+    # Session 4g code (SPEC_VERSION 0.2; 4e's 0.1 gave sha256:bede1e65…). Moving defaults or fixed
+    # values between files must not change it.
     p, fixed = ids_parameters({}), fixed_values(ASSOCIATION_NAMES, "tests")
     assert (ids_fingerprint(INPUT_HASHES, p, fixed, LIBRARIES)
-            == "sha256:bede1e65e344a5fc56a20c82186c41ba2d48c8f676cbe2855cc94288fdc72730")
+            == "sha256:58ef13c16b2652ab3fccbe43039dd07fb5b43f9b13fd7404113ce812750dc4d7")
 
 
 def test_ids_run_record_parameters_and_fixed_pinned(run):

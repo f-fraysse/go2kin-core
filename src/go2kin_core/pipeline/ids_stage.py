@@ -56,7 +56,7 @@ from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
 from go2kin_core.pipeline.run_environment import git_state, now
 
 STAGE = "ids"
-SPEC_VERSION = "0.1"
+SPEC_VERSION = "0.2"     # 0.2: an unpaired detection costs the limit in the assignment (session 4g)
 OUTPUT_FILE = "ids.h5"
 RECORD_FILE = "records/ids.json"
 
