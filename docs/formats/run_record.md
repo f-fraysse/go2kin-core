@@ -330,3 +330,178 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
 **Fingerprint:** the SHA-256 of `pose2d.h5`, of the calibration and of the sync; the parameter values; the `fixed` values (without their sources, so the association keypoints and the undistortion constants are in); `spec_version`; no model hashes; and the versions of `scipy` (assignments and groups) and `opencv` (undistortion) (`FINGERPRINT_LIBRARIES`). A recalibration therefore reruns ids but not pose2d.
 
 **Warnings:** one line when `same_camera_conflicts` is above 0, one when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
+
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (11 Dec 2026, lab machine), complete.
+
+```json
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.run_record",
+  "stage": "ids",
+  "spec_version": "0.1",
+  "run_id": "pose2d_interval1",
+  "status": "completed",
+  "started_at": "2026-12-11T15:36:05+10:30",
+  "finished_at": "2026-12-11T15:36:07+10:30",
+  "duration_s": 1.899198,
+  "inputs": {
+    "pose2d": {
+      "file": "pose2d.h5",
+      "sha256": "8644377de822e104a8f5e7a14fb3ebeff03efe0f1851d33a802fff3b9bb40441"
+    },
+    "calibration": {
+      "file": "calibration.json",
+      "sha256": "0e3609cd4ef7a4cb7f75d4b4d9e5f405af874c9b7d4eb9541203203553547cf0"
+    },
+    "sync": {
+      "file": "sync.json",
+      "sha256": "5107ad37d71f8d3b5ecd5d75e0fc26b697fad2f9310b063abc733d236923b0cb"
+    }
+  },
+  "outputs": {
+    "ids": {
+      "file": "ids.h5",
+      "sha256": "4df95ba1c2fc298947f7642766f85bc198dc40e22bf8f0d480aa61cf7b668436"
+    }
+  },
+  "parameters": {
+    "duplicate_threshold": {
+      "value": 0.1,
+      "source": "default"
+    },
+    "pair_threshold_rad": {
+      "value": 0.0076,
+      "source": "default"
+    },
+    "track_distance_m": {
+      "value": 0.5,
+      "source": "default"
+    },
+    "track_memory_s": {
+      "value": 1.0,
+      "source": "default"
+    },
+    "min_time_seen_s": {
+      "value": 0.1,
+      "source": "default"
+    }
+  },
+  "fixed": {
+    "duplicate_keypoint_score": {
+      "value": 0.5,
+      "source": "ours, empirical: session 4b, keypoints above 0.5 separate true duplicates from pairs of real people; with 0.1 they overlap"
+    },
+    "joint_score": {
+      "value": 0.1,
+      "source": "ours: used in every test of sessions 4a to 4c, not varied; first taken from RapidPoseTriangulation's visibility threshold"
+    },
+    "min_shared_joints": {
+      "value": 3,
+      "source": "ours: used in every test of sessions 4a to 4c, not varied"
+    },
+    "min_cameras": {
+      "value": 2,
+      "source": "the smallest number of views from which a 3D position can be computed"
+    },
+    "association_keypoints": {
+      "value": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist",
+        "left_hip",
+        "right_hip",
+        "left_knee",
+        "right_knee",
+        "left_ankle",
+        "right_ankle"
+      ],
+      "source": "model facts rtmpose-x_simcc-body7_pt-body7-halpe26_700e-384x288-7fb6e239_20230606.json: ours: the 12 limb joints used in the association and tracking tests of sessions 4a to 4c (10 Dec 2026)"
+    },
+    "undistort_max_iterations": {
+      "value": 100,
+      "source": "methods/camera.py UNDISTORT_MAX_ITERATIONS (session 4a; docs/parameters.md)"
+    },
+    "undistort_tolerance_px": {
+      "value": 1e-12,
+      "source": "methods/camera.py UNDISTORT_TOLERANCE_PX (session 4a; docs/parameters.md)"
+    },
+    "round_trip_tolerance_px": {
+      "value": 0.01,
+      "source": "methods/camera.py ROUND_TRIP_TOLERANCE_PX (session 4a; docs/parameters.md)"
+    }
+  },
+  "models": {},
+  "software": {
+    "go2kin_core": "0.1.0.dev0",
+    "git_commit": "e1d37a2eafd72b268576beed504d1bd7f9670a4f",
+    "git_dirty": false,
+    "python": "3.11.18",
+    "numpy": "2.4.6",
+    "h5py": "3.16.0",
+    "scipy": "1.17.1",
+    "opencv": "4.11.0"
+  },
+  "execution": {},
+  "fingerprint": "sha256:9643fff0eb752b6b5239e109a6724a3943af87b66265f2f637483488fffdfdef",
+  "warnings": [
+    "1 keypoint(s) could not be undistorted (the round trip failed) and were left out"
+  ],
+  "qa": {
+    "n_frames": 897,
+    "fps": 50.0,
+    "duplicates_marked": {
+      "cam01": 0,
+      "cam02": 3,
+      "cam03": 17,
+      "cam04": 0
+    },
+    "frames_by_person_count": {
+      "0": 0,
+      "1": 95,
+      "2": 802,
+      "3_or_more": 0
+    },
+    "tracks": [
+      {
+        "first_frame": 0,
+        "last_frame": 896,
+        "frames_seen": 897
+      },
+      {
+        "first_frame": 91,
+        "last_frame": 896,
+        "frames_seen": 802
+      }
+    ],
+    "mean_cameras_per_person": 3.437316068275456,
+    "unassigned_detections": {
+      "cam01": 6,
+      "cam02": 0,
+      "cam03": 81,
+      "cam04": 2
+    },
+    "pair_cost_rad": {
+      "median": 0.0017238209256902337,
+      "p95": 0.00291935249697417
+    },
+    "pair_cost_px": {
+      "median": 3.41012818665322,
+      "p95": 5.775174258730997,
+      "focal_length_px": 1978.2380732428883
+    },
+    "pair_threshold_px": 15.034609356645952,
+    "pairs_behind_camera": 56,
+    "same_camera_conflicts": 0,
+    "largest_matched_distance_m": 0.25021660157120523,
+    "longest_gap_bridged_frames": 2,
+    "short_tracks_removed": {
+      "tracks": 0,
+      "frames": 0
+    },
+    "points_not_undistorted": 1
+  }
+}
+```
