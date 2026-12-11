@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from go2kin_core.methods.boxes import box_from_keypoints
-from go2kin_core.methods.camera import undistort_points
+from go2kin_core.methods.camera import project_points, undistort_points
+from go2kin_core.methods.dlt import point_depths, reprojection_errors, triangulate_linear
 from go2kin_core.methods.ids_methods import (
     assign_camera_pair,
     assign_one_to_one,
@@ -217,11 +218,11 @@ def test_group_pairs_connected_components():
 def test_one_person_in_four_cameras():
     K, dist, P = scene()
     _, points, scores, available = render([person(0.2, -0.1, 30)], K, dist, P)
-    detections, n_pairs, mean_cost, n_conflicts = associate(points, scores, available, P)
+    detections, n_pairs, mean_cost, n_conflicts, n_behind = associate(points, scores, available, P)
     np.testing.assert_array_equal(detections, [[0, 0, 0, 0]])
     assert n_pairs.tolist() == [6]
     assert mean_cost[0] == pytest.approx(0.0, abs=1e-9)
-    assert n_conflicts == 0
+    assert n_conflicts == 0 and n_behind == 0
 
 
 def test_two_people_give_two_groups():
@@ -229,7 +230,7 @@ def test_two_people_give_two_groups():
     _, points, scores, available = render([person(-0.6, 0.3, 10), person(0.7, -0.4, 200)], K, dist, P)
     # the second camera lists the two people the other way round
     points[1], scores[1] = points[1, ::-1].copy(), scores[1, ::-1].copy()
-    detections, n_pairs, _, n_conflicts = associate(points, scores, available, P)
+    detections, n_pairs, _, n_conflicts, _ = associate(points, scores, available, P)
     assert as_groups(detections) == {frozenset({(0, 0), (1, 1), (2, 0), (3, 0)}),
                                      frozenset({(0, 1), (1, 0), (2, 1), (3, 1)})}
     assert n_pairs.tolist() == [6, 6] and n_conflicts == 0
@@ -239,7 +240,7 @@ def test_person_seen_by_two_cameras_only_is_a_person():
     K, dist, P = scene()
     _, points, scores, available = render([person(0.0, 0.0), person(0.8, 0.5)], K, dist, P,
                                           seen_by=[[0, 1, 2, 3], [1, 3]])
-    detections, n_pairs, _, _ = associate(points, scores, available, P)
+    detections, n_pairs, _, _, _ = associate(points, scores, available, P)
     assert as_groups(detections) == {frozenset({(0, 0), (1, 0), (2, 0), (3, 0)}), frozenset({(1, 1), (3, 1)})}
     assert sorted(n_pairs.tolist()) == [1, 6]
 
@@ -248,19 +249,19 @@ def test_detection_in_one_camera_only_is_unassigned():
     K, dist, P = scene()
     _, points, scores, available = render([person(0.0, 0.0), person(0.8, 0.5)], K, dist, P,
                                           seen_by=[[0, 1, 2, 3], [2]])
-    detections, _, _, _ = associate(points, scores, available, P)
+    detections, _, _, _, _ = associate(points, scores, available, P)
     np.testing.assert_array_equal(detections, [[0, 0, 0, 0]])
 
 
 def test_noise_below_threshold_associates_and_well_above_does_not():
     K, dist, P = scene()
     _, points, scores, available = render([person(0.1, 0.2, 45)], K, dist, P, noise_px=1.0, seed=1)
-    detections, n_pairs, mean_cost, _ = associate(points, scores, available, P)
+    detections, n_pairs, mean_cost, _, _ = associate(points, scores, available, P)
     np.testing.assert_array_equal(detections, [[0, 0, 0, 0]])
     assert n_pairs.tolist() == [6]
     assert 0.0 < mean_cost[0] < PAIR_THRESHOLD_RAD / 5
     _, points, scores, available = render([person(0.1, 0.2, 45)], K, dist, P, noise_px=80.0, seed=1)
-    detections, _, _, _ = associate(points, scores, available, P)
+    detections, _, _, _, _ = associate(points, scores, available, P)
     assert detections.shape == (0, 4)
 
 
@@ -270,8 +271,11 @@ def test_twice_the_resolution_gives_the_same_costs_and_groups():
     for scale in (1.0, 2.0):
         K, dist, P = scene(scale)
         pixels, points, scores, available = render(people, K, dist, P, noise_px=2.0, seed=3, scale=scale)
-        costs = pair_costs(points[0], scores[0], points[2], scores[2], P[0], P[2], ASSOCIATION_JOINTS,
-                           JOINT_SCORE, MIN_SHARED)
+        costs, behind_costs = pair_costs(points[0], scores[0], points[2], scores[2], P[0], P[2],
+                                         ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
+        # cameras 0 and 2 face each other: the two mismatched pairs triangulate behind one of them
+        assert np.array_equal(np.isnan(costs), ~np.eye(2, dtype=bool))
+        costs = np.where(np.isnan(costs), behind_costs, costs)                     # every pair's cost
         results.append((pixels, costs, associate(points, scores, available, P)))
     (pixels1, costs1, out1), (pixels2, costs2, out2) = results
     np.testing.assert_allclose(pixels2, 2.0 * pixels1, rtol=1e-12)
@@ -287,9 +291,9 @@ def test_joint_below_score_in_one_view_is_left_out_of_the_pair_cost():
     pixels[1, 0, 6] += 200.0                                   # a wrong left wrist in camera 1
     points = np.stack([undistort_points(pixels[c], K[c], dist[c], "brown_conrady") for c in range(4)])
     args = (P[0], P[1], ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
-    assert pair_costs(points[0], scores[0], points[1], scores[1], *args)[0, 0] > PAIR_THRESHOLD_RAD / 10
+    assert pair_costs(points[0], scores[0], points[1], scores[1], *args)[0][0, 0] > PAIR_THRESHOLD_RAD / 10
     scores[1, 0, 6] = 0.05                                     # now below joint_score: left out
-    assert pair_costs(points[0], scores[0], points[1], scores[1], *args)[0, 0] == pytest.approx(0.0, abs=1e-9)
+    assert pair_costs(points[0], scores[0], points[1], scores[1], *args)[0][0, 0] == pytest.approx(0.0, abs=1e-9)
 
 
 def test_fewer_than_min_shared_joints_gives_no_pair():
@@ -297,9 +301,80 @@ def test_fewer_than_min_shared_joints_gives_no_pair():
     _, points, scores, _ = render([person(0.0, 0.0)], K, dist, P)
     args = (P[0], P[1], ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
     scores[1, 0, ASSOCIATION_JOINTS[3:]] = 0.0                 # 3 shared joints: a pair
-    assert np.isfinite(pair_costs(points[0], scores[0], points[1], scores[1], *args)[0, 0])
+    assert np.isfinite(pair_costs(points[0], scores[0], points[1], scores[1], *args)[0][0, 0])
     scores[1, 0, ASSOCIATION_JOINTS[2]] = 0.0                  # 2 shared joints: no pair
-    assert np.isnan(pair_costs(points[0], scores[0], points[1], scores[1], *args)[0, 0])
+    assert np.isnan(pair_costs(points[0], scores[0], points[1], scores[1], *args)[0][0, 0])
+
+
+# ---------------------------------------------------------------------------------------------
+# Cheirality: a pair must triangulate in front of both cameras
+# ---------------------------------------------------------------------------------------------
+
+# Bodies behind cameras 0 and 1 (on the far side of y > 0), and behind cameras 2 and 3 (y < 0).
+# Their exact normalised projections (project_points does not check depth) are what each camera
+# would see along the line through its centre: rays that cross behind the cameras.
+BEHIND_01 = person(0.5, 9.0, 20)
+BEHIND_23 = person(-0.5, -9.0, 70)
+
+
+def exact_frame(bodies, seen_by, P):
+    """Exact normalised points of one frame, no distortion: slot n holds body n in the cameras
+    of seen_by[n]. returns points (C, N, K, 2), scores (C, N, K), available (C, N)."""
+    C, N = len(P), len(bodies)
+    points = np.full((C, N, K_KEYPOINTS, 2), np.nan)
+    available = np.zeros((C, N), bool)
+    for n, (body, cameras) in enumerate(zip(bodies, seen_by)):
+        for c in cameras:
+            points[c, n], available[c, n] = project_points(body, P[c]), True
+    return points, np.where(available[..., None], 0.9, 0.0) * np.ones((C, N, K_KEYPOINTS)), available
+
+
+def test_pair_crossing_behind_the_cameras_is_refused():
+    _, _, P = scene()
+    assert np.all(point_depths(BEHIND_01, P[:2]) < 0)
+    points, scores, _ = exact_frame([BEHIND_01], [[0, 1]], P)
+    views = points[:2, 0, ASSOCIATION_JOINTS].transpose(1, 0, 2)                   # (J, 2 views, 2)
+    X = triangulate_linear(views, np.ones((len(ASSOCIATION_JOINTS), 2)), P[:2])
+    assert np.max(reprojection_errors(X, views, np.ones((len(ASSOCIATION_JOINTS), 2)), P[:2])) < 1e-12
+    costs, behind_costs = pair_costs(points[0], scores[0], points[1], scores[1], P[0], P[1],
+                                     ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
+    assert np.isnan(costs[0, 0])
+    assert behind_costs[0, 0] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_pair_in_front_of_the_cameras_is_unaffected():
+    K, dist, P = scene()
+    _, points, scores, _ = render([person(0.1, 0.2, 45)], K, dist, P, noise_px=1.0, seed=2)
+    costs, behind_costs = pair_costs(points[0], scores[0], points[1], scores[1], P[0], P[1],
+                                     ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
+    views = points[:2, 0, ASSOCIATION_JOINTS].transpose(1, 0, 2)                   # (J, 2 views, 2)
+    w = np.ones((len(ASSOCIATION_JOINTS), 2))
+    expected = reprojection_errors(triangulate_linear(views, w, P[:2]), views, w, P[:2]).mean()
+    assert costs[0, 0] == pytest.approx(expected, rel=1e-12) and costs[0, 0] > 0
+    assert np.all(np.isnan(behind_costs))
+
+
+def test_only_behind_pairs_under_the_threshold_are_counted():
+    # Two pairs behind the cameras: cameras 0-1 exact (cost ~0, under the threshold), cameras
+    # 2-3 with camera 3's view shifted (cost above the threshold). Only the first is counted.
+    _, _, P = scene()
+    points, scores, available = exact_frame([BEHIND_01, BEHIND_23], [[0, 1], [2, 3]], P)
+    points[3, 1] += np.array([0.1, 0.1])
+    assert np.all(point_depths(BEHIND_23, P[2:]) < 0)
+    for i in range(4):
+        for j in range(i + 1, 4):
+            di, dj = np.nonzero(available[i])[0], np.nonzero(available[j])[0]
+            costs, behind_costs = pair_costs(points[i, di], scores[i, di], points[j, dj], scores[j, dj],
+                                             P[i], P[j], ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
+            if (i, j) == (0, 1):
+                assert np.isnan(costs[0, 0]) and behind_costs[0, 0] <= PAIR_THRESHOLD_RAD
+            elif (i, j) == (2, 3):
+                assert np.isnan(costs[0, 0]) and behind_costs[0, 0] > PAIR_THRESHOLD_RAD
+            else:                                              # mismatched bodies: never under the threshold
+                assert not np.any(costs <= PAIR_THRESHOLD_RAD) and not np.any(behind_costs <= PAIR_THRESHOLD_RAD)
+    detections, _, _, _, n_behind = associate(points, scores, available, P)
+    assert detections.shape == (0, 4)
+    assert n_behind == 1
 
 
 # ---------------------------------------------------------------------------------------------
@@ -349,7 +424,7 @@ def test_persons_from_groups_refuses_an_unresolved_group():
 def test_empty_frame():
     _, _, P = scene()
     out = associate(np.zeros((4, 0, K_KEYPOINTS, 2)), np.zeros((4, 0, K_KEYPOINTS)), np.zeros((4, 0), bool), P)
-    assert out[0].shape == (0, 4) and out[1].shape == (0,) and out[3] == 0
+    assert out[0].shape == (0, 4) and out[1].shape == (0,) and out[3] == 0 and out[4] == 0
 
 
 # ---------------------------------------------------------------------------------------------
@@ -369,6 +444,18 @@ def test_person_joints_recovers_the_3d_joints():
     assert np.all(np.isnan(joints[1, 1]))
     keep = np.arange(12) != 1
     np.testing.assert_allclose(joints[1, keep], truth[1, ASSOCIATION_JOINTS][keep], atol=1e-7)
+
+
+def test_person_joint_behind_a_camera_is_missing():
+    _, _, P = scene()
+    truth = person(0.3, -0.2, 70)
+    moved = truth.copy()
+    moved[ASSOCIATION_JOINTS[4]] = BEHIND_01[ASSOCIATION_JOINTS[4]]            # one joint behind cameras 0 and 1
+    points, scores, _ = exact_frame([moved], [[0, 1]], P)
+    joints = person_joints(points, scores, np.array([[0, 0, -1, -1]]), P, ASSOCIATION_JOINTS, JOINT_SCORE)
+    assert np.all(np.isnan(joints[0, 4]))
+    keep = np.arange(12) != 4
+    np.testing.assert_allclose(joints[0, keep], truth[ASSOCIATION_JOINTS][keep], atol=1e-7)
 
 
 def test_pose_distances():

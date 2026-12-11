@@ -65,6 +65,26 @@ def triangulate_linear(points_2d, weights, projections):
     return out
 
 
+def point_depths(points_3d, projections):
+    """Depth of each point in each camera: the third coordinate of P [X; 1] (Hartley &
+    Zisserman 2004, sec. 21.2, front and back of a camera). A point is in front of a camera
+    when its depth is > 0 (cheirality).
+
+    Why it is checked (ours, decided 11 Dec 2026): the linear triangulation treats each viewing
+    ray as a full line through the camera centre, so the lines of two unrelated detections can
+    cross behind the cameras with a small reprojection error. A point at or behind a camera
+    that observes it cannot have been seen by it.
+
+    points_3d   : float (N, 3), world points, metres; NaN where missing
+    projections : float64 (C, 3, 4), P = [R | t] or K [R | t] with K's last row (0, 0, 1);
+                  for both, the third row is that of [R | t]
+    returns     : float64 (N, C), depth z_cam = (R X + t)_z, metres; NaN in, NaN out
+    """
+    X = np.asarray(points_3d, dtype=np.float64)                               # (N, 3)
+    p3 = np.asarray(projections, dtype=np.float64)[:, 2]                      # (C, 4), third rows
+    return X @ p3[:, :3].T + p3[:, 3]                                         # (N, C)
+
+
 def reprojection_errors(points_3d, points_2d, weights, projections):
     """Distance between each observation and the projection of its 3D point (Hartley &
     Zisserman 2004, sec. 12.1, the geometric error).

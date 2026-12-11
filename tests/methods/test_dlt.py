@@ -2,7 +2,13 @@ import numpy as np
 import pytest
 
 from go2kin_core.methods.camera import project_points
-from go2kin_core.methods.dlt import build_dlt_rows, reprojection_errors, solve_homogeneous, triangulate_linear
+from go2kin_core.methods.dlt import (
+    build_dlt_rows,
+    point_depths,
+    reprojection_errors,
+    solve_homogeneous,
+    triangulate_linear,
+)
 from tests.methods.synthetic_cameras import square_cameras
 
 _, _, _, _, P = square_cameras()                       # (4, 3, 4) = [R | t]
@@ -64,6 +70,17 @@ def test_nan_point_counts_as_unused_view():
     X = triangulate_linear(x, np.ones((len(POINTS), 4)), P)
     assert np.all(np.isnan(X[1]))
     np.testing.assert_allclose(X[[0, 2, 3]], POINTS[[0, 2, 3]], atol=1e-10)
+
+
+def test_point_depths_are_camera_frame_z():
+    _, _, R, t, _ = square_cameras()
+    expected = np.einsum("cij,nj->nci", R, POINTS)[..., 2] + t[:, 2]               # (N, C), (R X + t)_z
+    np.testing.assert_allclose(point_depths(POINTS, P), expected, atol=1e-12)
+    assert np.all(point_depths(POINTS, P) > 0)
+    centre = -R[0].T @ t[0]                                                        # camera 0's centre
+    behind = centre - 2.0 * R[0, 2]                                                # 2 m behind it, on its axis
+    assert point_depths(behind[None], P[:1])[0, 0] == pytest.approx(-2.0)
+    assert np.all(np.isnan(point_depths(np.full((1, 3), np.nan), P)))
 
 
 def test_reprojection_error_zero_for_exact_data():
