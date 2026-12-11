@@ -62,7 +62,7 @@ Example of the wanted layer-1 style:
 - Axis order on the common timeline: frames, persons, cameras, keypoints, coordinates (xy or xyz).
 - Raw 2D data stays per camera, in original-image pixel coordinates, indexed by that camera's own frame numbers (before sync is applied).
 - Missing coordinates: NaN. Missing indices (e.g. person IDs): -1.
-- Arrays and files: float32. Layer-1 functions may compute in float64 internally where numerics need it (SVD, least squares) and return float32. Calibration parameters are float64.
+- Files are float32. Layer-1 functions compute and return float64; layer 3 casts to float32 when it writes a file. Calibration parameters are float64.
 - Units: metres, seconds, pixels, radians.
 - Cameras follow OpenCV conventions: x_cam = R @ X_world + t; rotation stored as a Rodrigues vector; distortion in OpenCV order (k1, k2, p1, p2, k3).
 - Sync: time in camera k's video = common time + offsets_s[k]; common time 0 = reference camera's first frame.
