@@ -4,17 +4,15 @@ For each requested frame, every camera's tile shows the decoded video frame, eve
 detection's box, its keypoints (those that are not NaN) and its detection index (its slot in
 pose2d.h5). Frames are decoded with the pose2d stage's own decoder (read_frames).
 
-Frame numbers are on the common timeline when the run folder has inputs/sync.json with
-status "synced": camera k then shows its own frame s + shift_k, shift_k = offsets_in_frames
-(sync.md). Without it, every camera shows its own frame s.
+Without --ids: frame numbers are on the common timeline when the run folder has
+inputs/sync.json with status "synced": camera k then shows its own frame s + shift_k,
+shift_k = offsets_in_frames (sync.md). Without it, every camera shows its own frame s.
+Detections are coloured by detection index.
 
-Optional colouring:
-- --person-ids: .npy int32 [frames, persons, cams], the detection index of each person in each
-  camera, -1 if not seen; frames on the same timeline as the frame numbers; the camera axis in
-  the order of the cameras in pose2d.h5. Detections are coloured by person; unassigned ones grey.
-  Without it, detections are coloured by detection index.
-- --flags: .npy int32 [frames, cams, detections], -1 = kept, otherwise the index of the
-  detection it duplicates. Flagged detections are drawn dashed and labelled "d->k".
+With --ids <ids.h5> (docs/formats/ids.md): frame numbers are common frames of that file, and
+camera k's tile shows its frame camera_frame[s, k] ("no frame" where it is -1). Detections are
+coloured by person (the row of the person axis, labelled "d pN"); detections in no person are
+grey; detections marked in duplicate_of are drawn dashed and labelled "d->k".
 
 Videos come from --videos cam01=PATH ..., or from --trial-dir: a trial folder converted by the
 v1 adapter, whose adapter_record.json names each camera's video (as in pose2d_run_regression.py).
@@ -22,7 +20,7 @@ v1 adapter, whose adapter_record.json names each camera's video (as in pose2d_ru
 Writes <output dir>/frame_<s:06d>.png. Checking tool, not part of the package; it may be
 replaced once the core is finished. Usage (go2kin-core env):
     python tools/pose2d_overlay.py --run-dir <trial>/runs/pose2d_interval1 --trial-dir <trial>
-        --frame-range 0 800 100 --output-dir <out> [--person-ids ids.npy] [--flags flags.npy]
+        --frame-range 0 800 100 --output-dir <out> [--ids <trial>/runs/pose2d_interval1/ids.h5]
 """
 
 import argparse
@@ -31,8 +29,8 @@ import sys
 from pathlib import Path
 
 import matplotlib
-import numpy as np
 
+from go2kin_core.formats.ids_formats import read_ids
 from go2kin_core.formats.pose2d_formats import read_pose2d
 from go2kin_core.formats.sync import read_sync
 from go2kin_core.methods.time import offsets_in_frames
@@ -75,19 +73,20 @@ def camera_shifts(run_dir, cameras):
     return shifts, f"synced, reference {sync.reference_camera}, shifts {shifts}"
 
 
-def frames_in_step(videos, cam_ids, shifts, frames):
-    """Yield (s, {camera ID: BGR image or None}) for each requested frame s, in increasing order.
+def frames_in_step(videos, cam_ids, targets):
+    """Yield (s, {camera ID: BGR image or None}) for each requested frame s, in the order given.
 
+    targets : list of (s, {camera ID: own frame to show}), own frames increasing per camera
     All videos are decoded together, front to back, so that only one image per camera is held.
-    A camera whose own frame s + shift is outside its video gets None.
+    A camera whose own frame is negative or outside its video gets None.
     """
     decoders = {cam_id: read_frames(videos[cam_id]) for cam_id in cam_ids}
     position = {cam_id: -1 for cam_id in cam_ids}     # index of the last image decoded
     current = {cam_id: None for cam_id in cam_ids}
-    for s in frames:
+    for s, own_frames in targets:
         images = {}
         for cam_id in cam_ids:
-            target = s + shifts[cam_id]
+            target = own_frames[cam_id]
             while position[cam_id] < target and current[cam_id] is not False:
                 current[cam_id] = next(decoders[cam_id], False)
                 position[cam_id] += 1
@@ -114,7 +113,11 @@ def detection_colours(n_detections, person_ids_row):
 
 
 def draw_tile(ax, image, cam_id, cam, own_frame, person_ids_row, flags_row):
-    """One camera: the image, then every detection's box, keypoints and index."""
+    """One camera: the image, then every detection's box, keypoints and index.
+
+    person_ids_row : int (P,), ids[s, :, k] of ids.h5, or None
+    flags_row      : int (D,), duplicate_of[s, k] of ids.h5 (-1 = not marked), or None
+    """
     ax.set_axis_off()
     width, height = cam.image_size
     ax.set_xlim(0, width)
@@ -135,7 +138,8 @@ def draw_tile(ax, image, cam_id, cam, own_frame, person_ids_row, flags_row):
         points = cam.keypoints[own_frame, d]                                        # (K, 2), NaN where missing
         ax.scatter(points[:, 0], points[:, 1], s=6, color=colours[d],
                    facecolors="none" if flagged else colours[d])
-        label = f"{d}->{flags_row[d]}" if flagged else f"{d}"
+        person = [p for p, k in enumerate(person_ids_row) if k == d] if person_ids_row is not None else []
+        label = f"{d}->{flags_row[d]}" if flagged else f"{d} p{person[0]}" if person else f"{d}"
         ax.text(x1, y1, label, color="white", fontsize=10, va="bottom",
                 bbox={"facecolor": colours[d], "edgecolor": "none", "pad": 1})
     ax.set_title(f"{cam_id}  frame {own_frame}  ({n} detections)", fontsize=11)
@@ -152,8 +156,7 @@ def main(argv=None):
     which.add_argument("--frame-range", nargs=3, type=int, metavar=("START", "STOP", "STEP"),
                        help="frames START, START+STEP, ... below STOP")
     parser.add_argument("--output-dir", required=True, type=Path, help="folder for the PNG files")
-    parser.add_argument("--person-ids", type=Path, help=".npy int32 [frames, persons, cams]")
-    parser.add_argument("--flags", type=Path, help=".npy int32 [frames, cams, detections]")
+    parser.add_argument("--ids", type=Path, help="ids.h5: colour by person, dashed duplicates, frames from camera_frame")
     args = parser.parse_args(argv)
 
     run_dir = args.run_dir.resolve()
@@ -168,17 +171,25 @@ def main(argv=None):
         if videos[cam_id].name != pose2d.cameras[cam_id].video_file:
             raise ValueError(f"{cam_id}: video {videos[cam_id].name} is not the one pose2d.h5 was made from "
                              f"({pose2d.cameras[cam_id].video_file})")
-    shifts, sync_note = camera_shifts(run_dir, pose2d.cameras)
-    print(sync_note)
-
     frames = sorted(set(args.frames if args.frames else range(*args.frame_range)))
-    person_ids = np.load(args.person_ids) if args.person_ids else None
-    flags = np.load(args.flags) if args.flags else None
-    for name, array, axis in (("--person-ids", person_ids, 2), ("--flags", flags, 1)):
-        if array is not None and array.shape[axis] != len(cam_ids):
-            raise ValueError(f"{name}: camera axis has {array.shape[axis]} entries, pose2d.h5 has {len(cam_ids)} cameras")
-        if array is not None and frames and frames[-1] >= array.shape[0]:
-            raise ValueError(f"{name}: frame {frames[-1]} is beyond its {array.shape[0]} frames")
+    ids = read_ids(args.ids.resolve()) if args.ids else None
+    if ids is None:
+        shifts, sync_note = camera_shifts(run_dir, pose2d.cameras)
+        print(sync_note)
+        targets = [(s, {cam_id: s + shifts[cam_id] for cam_id in cam_ids}) for s in frames]
+    else:
+        if sorted(ids.cameras) != sorted(cam_ids):
+            raise ValueError(f"--ids: cameras {list(ids.cameras)} are not those of pose2d.h5 {cam_ids}")
+        if frames and (frames[0] < 0 or frames[-1] >= ids.n_frames):
+            raise ValueError(f"--ids: frames must be in 0 .. {ids.n_frames - 1} (common frames of ids.h5)")
+        column = {cam_id: ids.cameras.index(cam_id) for cam_id in cam_ids}       # camera axis of ids.h5
+        for cam_id in cam_ids:
+            if ids.camera_frame[:, column[cam_id]].max(initial=-1) >= pose2d.cameras[cam_id].n_frames:
+                raise ValueError(f"--ids: camera_frame of {cam_id} goes beyond its {pose2d.cameras[cam_id].n_frames} "
+                                 "frames in pose2d.h5; ids.h5 is not from this run folder")
+        print(f"frames: common frames of {args.ids.name}, each camera's frame from camera_frame")
+        targets = [(s, {cam_id: int(ids.camera_frame[s, column[cam_id]]) for cam_id in cam_ids}) for s in frames]
+    own_frames = dict(targets)
 
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -188,12 +199,12 @@ def main(argv=None):
     scale = min(1.0, MAX_TILE_WIDTH_PX / width)
     figsize = (n_cols * width * scale / 100, n_rows * height * scale / 100 + 0.8)   # inches at 100 dpi
 
-    for s, images in frames_in_step(videos, cam_ids, shifts, frames):
+    for s, images in frames_in_step(videos, cam_ids, targets):
         fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize, dpi=100, squeeze=False)
         for c, cam_id in enumerate(cam_ids):
-            person_row = person_ids[s, :, c] if person_ids is not None else None
-            flags_row = flags[s, c] if flags is not None else None
-            draw_tile(axes.flat[c], images[cam_id], cam_id, pose2d.cameras[cam_id], s + shifts[cam_id],
+            person_row = ids.ids[s, :, column[cam_id]] if ids is not None else None
+            flags_row = ids.duplicate_of[s, column[cam_id]] if ids is not None else None
+            draw_tile(axes.flat[c], images[cam_id], cam_id, pose2d.cameras[cam_id], own_frames[s][cam_id],
                       person_row, flags_row)
         for ax in list(axes.flat)[len(cam_ids):]:
             ax.set_axis_off()
