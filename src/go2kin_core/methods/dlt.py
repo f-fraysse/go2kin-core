@@ -1,5 +1,5 @@
-"""Linear triangulation (DLT) and reprojection error, shared by the ids methods and, later, the
-triangulation stage.
+"""Projection, linear triangulation (DLT), depth and reprojection error, shared by the ids
+methods and, later, the triangulation stage. Plain geometry: no camera model (distortion) here.
 
 The functions work with any consistent pair of 2D coordinates and (3, 4) projection matrices:
 normalised image coordinates with P = [R | t] (camera.normalised_projection_matrix), or
@@ -10,7 +10,22 @@ coordinates are already of order 1.
 
 import numpy as np
 
-from go2kin_core.methods.camera import project_points
+
+def project_points(points_3d, projection_matrix):
+    """Pinhole projection x = P X, dehomogenised (Hartley & Zisserman 2004, sec. 6.1).
+
+    With P = [R | t] (camera.normalised_projection_matrix) the result is in normalised image
+    coordinates; with P = K [R | t] it would be in undistorted pixels. Points behind the camera
+    are projected all the same (no check on the sign of the depth; see point_depths).
+
+    points_3d         : float (..., 3), world points, metres; NaN where missing
+    projection_matrix : float64 (3, 4), P
+    returns           : float64 (..., 2), image coordinates in the units P gives; NaN in, NaN out
+    """
+    X = np.asarray(points_3d, dtype=np.float64)
+    P = np.asarray(projection_matrix, dtype=np.float64)
+    x = X @ P[:, :3].T + P[:, 3]                       # (..., 3) homogeneous image coordinates
+    return x[..., :2] / x[..., 2:3]                    # (..., 2)
 
 
 def build_dlt_rows(points_2d, weights, projections):

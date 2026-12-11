@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from go2kin_core.methods.boxes import box_from_keypoints
-from go2kin_core.methods.camera import project_points, undistort_points
-from go2kin_core.methods.dlt import point_depths, reprojection_errors, triangulate_linear
+from go2kin_core.methods.camera import undistort_points
+from go2kin_core.methods.dlt import point_depths, project_points, reprojection_errors, triangulate_linear
 from go2kin_core.methods.ids_methods import (
     assign_camera_pair,
     assign_one_to_one,

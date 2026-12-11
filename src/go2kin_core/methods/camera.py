@@ -1,4 +1,5 @@
-"""The camera model: pixels <-> normalised image coordinates, and projection of world points.
+"""The camera model: pixels <-> normalised image coordinates, and the projection matrix [R | t].
+The projection of world points (project_points) is in dlt.py, with the triangulation.
 
 One shared place for the camera model (CLAUDE.md: "one camera model per calibration, applied by
 one shared function"). The calibration (Caliscope) fits the Brown-Conrady distortion with OpenCV,
@@ -132,23 +133,6 @@ def normalised_projection_matrix(rotation_matrix, translation):
     R = np.asarray(rotation_matrix, dtype=np.float64)
     t = np.asarray(translation, dtype=np.float64).reshape(3, 1)
     return np.concatenate([R, t], axis=1)
-
-
-def project_points(points_3d, projection_matrix):
-    """Pinhole projection x = P X, dehomogenised (Hartley & Zisserman 2004, sec. 6.1).
-
-    With P = [R | t] (normalised_projection_matrix) the result is in normalised image
-    coordinates; with P = K [R | t] it would be in undistorted pixels. Points behind the camera
-    are projected all the same (no check on the sign of the depth).
-
-    points_3d         : float (..., 3), world points, metres; NaN where missing
-    projection_matrix : float64 (3, 4), P
-    returns           : float64 (..., 2), image coordinates in the units P gives; NaN in, NaN out
-    """
-    X = np.asarray(points_3d, dtype=np.float64)
-    P = np.asarray(projection_matrix, dtype=np.float64)
-    x = X @ P[:, :3].T + P[:, 3]                       # (..., 3) homogeneous image coordinates
-    return x[..., :2] / x[..., 2:3]                    # (..., 2)
 
 
 def focal_length(intrinsic_matrix):

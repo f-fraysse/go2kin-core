@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from go2kin_core.methods.camera import project_points
 from go2kin_core.methods.dlt import (
     build_dlt_rows,
     point_depths,
+    project_points,
     reprojection_errors,
     solve_homogeneous,
     triangulate_linear,
@@ -18,6 +18,20 @@ POINTS = np.array([[0.0, 0.0, 1.0], [0.4, -0.3, 1.6], [-0.5, 0.2, 0.1], [0.3, 0.
 def observations(points_3d, projections):
     """Exact normalised image coordinates, (N, C, 2)."""
     return np.stack([project_points(points_3d, p) for p in projections], axis=1)
+
+
+def test_projection_of_known_points():
+    # Camera at the origin looking along +z: (x, y, z) -> (x / z, y / z).
+    P0 = np.concatenate([np.eye(3), np.zeros((3, 1))], axis=1)                     # [R | t]
+    X = np.array([[1.0, 2.0, 4.0], [0.0, 0.0, 2.0], [-3.0, 1.5, 3.0]])
+    np.testing.assert_allclose(project_points(X, P0), [[0.25, 0.5], [0.0, 0.0], [-1.0, 0.5]])
+    # Rotated 90 degrees about z and moved 5 m forward: X_cam = (-y, x, z + 5).
+    R = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    P1 = np.concatenate([R, [[0.0], [0.0], [5.0]]], axis=1)
+    np.testing.assert_allclose(project_points(np.array([1.0, 2.0, -1.0]), P1), [-0.5, 0.25])
+    # Shape (..., 3) -> (..., 2), NaN in NaN out
+    out = project_points(np.full((2, 3, 3), np.nan), P1)
+    assert out.shape == (2, 3, 2) and np.all(np.isnan(out))
 
 
 def test_scene_cameras_look_at_the_centre():

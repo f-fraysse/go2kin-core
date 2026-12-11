@@ -6,7 +6,8 @@ z forward. Images 1920 x 1080 px, focal length 1400 px, mild Brown-Conrady disto
 
 import numpy as np
 
-from go2kin_core.methods.camera import distort_points, normalised_projection_matrix, project_points
+from go2kin_core.methods.camera import distort_points, normalised_projection_matrix
+from go2kin_core.methods.dlt import project_points
 
 IMAGE_SIZE = (1920, 1080)          # width, height, pixels
 FOCAL_PX = 1400.0

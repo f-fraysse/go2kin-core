@@ -5,7 +5,6 @@ from go2kin_core.methods.camera import (
     distort_points,
     focal_length,
     normalised_projection_matrix,
-    project_points,
     undistort_points,
 )
 from tests.methods.synthetic_cameras import FOCAL_PX, IMAGE_SIZE, MILD_DISTORTIONS, intrinsic_matrix
@@ -98,20 +97,6 @@ def test_normalised_projection_matrix():
     P = normalised_projection_matrix(R, np.array([1.0, 2.0, 3.0]))
     assert P.shape == (3, 4) and P.dtype == np.float64
     np.testing.assert_array_equal(P, [[0, -1, 0, 1], [1, 0, 0, 2], [0, 0, 1, 3]])
-
-
-def test_projection_of_known_points():
-    # Camera at the origin looking along +z: (x, y, z) -> (x / z, y / z).
-    P = normalised_projection_matrix(np.eye(3), np.zeros(3))
-    X = np.array([[1.0, 2.0, 4.0], [0.0, 0.0, 2.0], [-3.0, 1.5, 3.0]])
-    np.testing.assert_allclose(project_points(X, P), [[0.25, 0.5], [0.0, 0.0], [-1.0, 0.5]])
-    # Rotated 90 degrees about z and moved 5 m forward: X_cam = (-y, x, z + 5).
-    R = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-    P = normalised_projection_matrix(R, np.array([0.0, 0.0, 5.0]))
-    np.testing.assert_allclose(project_points(np.array([1.0, 2.0, -1.0]), P), [-0.5, 0.25])
-    # Shape (..., 3) -> (..., 2), NaN in NaN out
-    out = project_points(np.full((2, 3, 3), np.nan), P)
-    assert out.shape == (2, 3, 2) and np.all(np.isnan(out))
 
 
 def test_normalised_distance_times_focal_length_is_pixels():
