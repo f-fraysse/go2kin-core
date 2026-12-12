@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
+from go2kin_core.methods import camera
 from go2kin_core.methods.camera import (
+    ROUND_TRIP_TOLERANCE_PX,
     distort_points,
     focal_length,
     normalised_projection_matrix,
@@ -29,15 +31,36 @@ def test_undistort_inverts_the_forward_model(distortions):
     np.testing.assert_allclose(back, normalised, rtol=0, atol=1e-9)
 
 
-def test_point_that_does_not_come_back_is_nan():
+def test_point_that_does_not_come_back_is_nan(monkeypatch):
+    # Independent of OpenCV's solver: the OpenCV call inside undistort_points (whichever of the
+    # two this cv2 has) is replaced by one whose first result is shifted 0.01 normalised units
+    # (14 px) away from the true answer. That point does not distort back to its pixel: NaN.
+    name = "undistortPointsIter" if hasattr(camera.cv2, "undistortPointsIter") else "undistortPoints"
+    solver = getattr(camera.cv2, name)
+
+    def shifted_solver(*args, **kwargs):
+        out = solver(*args, **kwargs).copy()                    # (n, 1, 2)
+        out[0, 0] += 0.01
+        return out
+
+    monkeypatch.setattr(camera.cv2, name, shifted_solver)
     distortions = np.array([-0.1, 0.05, 0.001, -0.001, 0.0])
-    # (2, 2) in normalised coordinates distorts to about (10469, 10071) px; the iteration does
-    # not find it again (it converges ~4.8 normalised units away), so the round trip fails.
-    far = distort_points(np.array([2.0, 2.0]), K, distortions, "brown_conrady")
-    near = distort_points(np.array([0.1, -0.2]), K, distortions, "brown_conrady")
-    out = undistort_points(np.stack([far, near]), K, distortions, "brown_conrady")
+    pixels = distort_points(np.array([[0.3, 0.2], [0.1, -0.2]]), K, distortions, "brown_conrady")
+    out = undistort_points(pixels, K, distortions, "brown_conrady")
     assert np.all(np.isnan(out[0]))
     np.testing.assert_allclose(out[1], [0.1, -0.2], atol=1e-12)
+
+
+def test_far_point_is_nan_or_comes_back():
+    # (2, 2) in normalised coordinates distorts to about (10469, 10071) px. OpenCV 4.11 does not
+    # find it again (NaN); OpenCV 4.13+ and 5.x, whose iteration is damped (OpenCV PR #27993),
+    # do. Either way, a result that is returned distorts back to its pixel.
+    distortions = np.array([-0.1, 0.05, 0.001, -0.001, 0.0])
+    far = distort_points(np.array([2.0, 2.0]), K, distortions, "brown_conrady")
+    out = undistort_points(far, K, distortions, "brown_conrady")
+    if not np.all(np.isnan(out)):
+        back = distort_points(out, K, distortions, "brown_conrady")
+        assert np.linalg.norm(back - far) <= ROUND_TRIP_TOLERANCE_PX
 
 
 def test_nan_in_nan_out_and_shape_kept():

@@ -19,7 +19,8 @@ K = [[fx, 0, cx], [0, fy, cy], [0, 0, 1]], pixels. The model has no skew: K[0, 1
 import cv2
 import numpy as np
 
-# Stopping rule of OpenCV's iterative undistortion (cv2.undistortPointsIter).
+# Stopping rule of OpenCV's iterative undistortion (cv2.undistortPointsIter in OpenCV 4,
+# cv2.undistortPoints with a criteria argument in OpenCV 5).
 # Iteration limit, count. Session 4a Step 2 (assoc_data.undistort_pixels): OpenCV's default of 5
 # iterations left points far outside the image unconverged; with 100, points inside the image
 # round-trip within 0.0002 px.
@@ -82,12 +83,14 @@ def distort_points(points, intrinsic_matrix, distortions, model):
 
 
 def undistort_points(points, intrinsic_matrix, distortions, model):
-    """Pixel coordinates in the original image -> normalised image coordinates (OpenCV
-    cv2.undistortPointsIter, with an explicit stopping rule and a round-trip check: ours,
+    """Pixel coordinates in the original image -> normalised image coordinates (OpenCV's
+    iterative undistortion, with an explicit stopping rule and a round-trip check: ours,
     session 4a).
 
     'brown_conrady': OpenCV's iterative undistortion, stopped after UNDISTORT_MAX_ITERATIONS
-    iterations or at UNDISTORT_TOLERANCE_PX. Each result is then distorted again with the
+    iterations or at UNDISTORT_TOLERANCE_PX. It is the C++ cv::undistortPoints with a
+    TermCriteria, which Python names cv2.undistortPointsIter in OpenCV 4 and
+    cv2.undistortPoints (criteria as last argument) in OpenCV 5; whichever cv2 has is called. Each result is then distorted again with the
     forward model (distort_points); if it lands further than ROUND_TRIP_TOLERANCE_PX from its
     observed pixel, the iteration did not converge and the point becomes NaN.
     'pinhole': no distortion; x = (u - cx) / fx, y = (v - cy) / fy.
@@ -114,8 +117,14 @@ def undistort_points(points, intrinsic_matrix, distortions, model):
         criteria = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS,
                     UNDISTORT_MAX_ITERATIONS, UNDISTORT_TOLERANCE_PX)
         distortions = np.asarray(distortions, dtype=np.float64)
-        normalised = cv2.undistortPointsIter(flat[ok].reshape(-1, 1, 2), K, distortions,
-                                             None, None, criteria).reshape(-1, 2)          # (n, 2)
+        # The two Python signatures differ in order (OpenCV 4: src, K, D, R, P, criteria[, dst];
+        # OpenCV 5: src, K, D[, dst[, R[, P[, criteria]]]]), so R, P and criteria go by name.
+        if hasattr(cv2, "undistortPointsIter"):                                            # OpenCV 4
+            undistort = cv2.undistortPointsIter
+        else:                                                                              # OpenCV 5
+            undistort = cv2.undistortPoints
+        normalised = undistort(flat[ok].reshape(-1, 1, 2), K, distortions,
+                               R=None, P=None, criteria=criteria).reshape(-1, 2)           # (n, 2)
         back = distort_points(normalised, K, distortions, model)                           # (n, 2) px
         converged = np.linalg.norm(back - flat[ok], axis=1) <= ROUND_TRIP_TOLERANCE_PX     # (n,)
         out[ok] = np.where(converged[:, None], normalised, np.nan)

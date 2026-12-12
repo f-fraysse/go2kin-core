@@ -10,6 +10,8 @@ In a Python 3.11 environment, from the repository folder:
 
 This installs the CPU build of ONNX Runtime (`onnxruntime`), which rtmlib requires. It runs everywhere, including CI, but the pose2d stage (2D pose) with `device="cuda"` refuses to run on it.
 
+OpenCV is not pinned (rtmlib brings it in). The test suite was run with OpenCV 4.11.0 and 5.1.0 (Dec 2026); undistorted points agree to 3e-16 wherever both converge, but OpenCV 4.13+ and 5.x also converge on some points far outside the image that 4.11 leaves missing, so the ids record's `points_not_undistorted` can depend on the OpenCV version.
+
 ### GPU install
 
 On a machine with an NVIDIA GPU, replace the CPU build with the GPU build after the install above:
