@@ -56,7 +56,8 @@ from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
 from go2kin_core.pipeline.run_environment import git_state, now
 
 STAGE = "ids"
-SPEC_VERSION = "0.2"     # 0.2: an unpaired detection costs the limit in the assignment (session 4g)
+SPEC_VERSION = "0.3"     # 0.3: a joint behind a camera is left out of the pair cost (session 4i)
+                         # 0.2: an unpaired detection costs the limit in the assignment (session 4g)
 OUTPUT_FILE = "ids.h5"
 RECORD_FILE = "records/ids.json"
 
@@ -359,7 +360,7 @@ def compute_ids(inputs, parameters, fixed):
     filled = np.arange(D)[None, None, :] < a["n_detections"][:, :, None]             # (F, C, D)
     available = filled & (duplicate_of == -1)
     frames = []                       # per frame: (person_detections (P, C), n_pairs (P,), mean cost (P,), joints (P, J, 3))
-    n_conflicts = n_pairs_behind = 0
+    n_conflicts = n_joints_behind = 0
     for f in range(F):
         detections, person_n_pairs, person_mean_cost, conflicts, behind = associate_frame(
             points[f], a["keypoint_scores"][f], available[f], projections, association_joints,
@@ -368,7 +369,7 @@ def compute_ids(inputs, parameters, fixed):
                                   association_joints, x["joint_score"])            # (P, J, 3)
         frames.append((detections, person_n_pairs, person_mean_cost, person_3d))
         n_conflicts += conflicts
-        n_pairs_behind += behind
+        n_joints_behind += behind
 
     # Step 6: tracking, short tracks, order.
     P_max = max((len(fr[0]) for fr in frames), default=0)
@@ -398,7 +399,7 @@ def compute_ids(inputs, parameters, fixed):
     result = Ids(cameras=list(cameras), fps=fps, camera_frame=camera_frame, ids=ids, duplicate_of=duplicate_of,
                  n_pairs=n_pairs, pair_cost=pair_cost)
     counts = {"filled": filled, "statistics": statistics, "n_conflicts": n_conflicts,
-              "n_pairs_behind": n_pairs_behind, "short_tracks_removed": (n_tracks_removed, n_frames_removed),
+              "n_joints_behind": n_joints_behind, "short_tracks_removed": (n_tracks_removed, n_frames_removed),
               "points_not_undistorted": points_not_undistorted}
     return result, counts
 
@@ -438,7 +439,7 @@ def ids_qa(result, counts, focal_lengths_px, pair_threshold_rad):
         "pair_cost_rad": quantiles(costs),
         "pair_cost_px": {**quantiles(costs, focal), "focal_length_px": focal},
         "pair_threshold_px": float(pair_threshold_rad) * focal,
-        "pairs_behind_camera": int(counts["n_pairs_behind"]),
+        "joints_behind_camera": int(counts["n_joints_behind"]),
         "same_camera_conflicts": int(counts["n_conflicts"]),
         "largest_matched_distance_m": (float(np.nanmax(largest_distance))
                                        if np.isfinite(largest_distance).any() else None),
