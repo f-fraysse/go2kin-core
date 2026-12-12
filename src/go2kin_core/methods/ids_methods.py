@@ -92,16 +92,18 @@ def mark_duplicates(distances, scores, duplicate_threshold):
 def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_j,
                association_joints, joint_score, min_shared_joints):
     """Cost of pairing each detection of camera i with each detection of camera j (ours,
-    session 4a): over the association joints that score above joint_score in both, the
-    two-view linear triangulation (dlt.triangulate_linear, weights 1) and the mean reprojection
-    error over those joints and both views.
+    session 4a): over the shared joints, the two-view linear triangulation
+    (dlt.triangulate_linear, weights 1) and the mean reprojection error over those joints and
+    both views.
 
-    A pair with a shared joint that triangulates at or behind either camera (depth <= 0,
-    dlt.point_depths; Hartley & Zisserman 2004, sec. 21.2) is no pair (decided 11 Dec 2026):
-    the linear solution treats each viewing ray as a full line, so the lines of two unrelated
-    detections can cross behind the cameras with a small reprojection error. The cost such a
-    pair would have had is returned apart, so that the caller can count the pairs this rule
-    stopped.
+    A shared joint is an association joint that scores above joint_score in both views and
+    whose two-view triangulation lies in front of both cameras (depth > 0, dlt.point_depths;
+    Hartley & Zisserman 2004, sec. 21.2). A joint at or behind either camera is left out of the
+    cost, as a joint under joint_score is (ours, session 4f): the linear solution treats each
+    viewing ray as a full line, so rays that cross behind the cameras still give a point, and
+    for a joint near the line between two cameras the rays are close to parallel. Fewer shared
+    joints than min_shared_joints: no pair. Two unrelated detections whose rays cross behind
+    the cameras have nearly all their joints behind, so they are no pair by that minimum.
 
     points_i, points_j : float (Di, K, 2), (Dj, K, 2), normalised image coordinates; NaN missing
     scores_i, scores_j : float (Di, K), (Dj, K), keypoint scores
@@ -111,30 +113,31 @@ def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_
     min_shared_joints  : int, fewer shared joints than this: no pair
     returns            : (costs float64 (Di, Dj), mean reprojection error in normalised image
                           coordinates (radians, small-angle); NaN = no pair;
-                          behind_costs float64 (Di, Dj), the cost of each pair refused only
-                          because a shared joint lies at or behind a camera; NaN elsewhere)
+                          n_behind int (Di, Dj), joints scoring above joint_score in both views
+                          but left out because they lie at or behind a camera)
     """
     a = np.asarray(points_i, dtype=np.float64)[:, association_joints]              # (Di, J, 2)
     b = np.asarray(points_j, dtype=np.float64)[:, association_joints]              # (Dj, J, 2)
     good_a = (np.asarray(scores_i)[:, association_joints] > joint_score) & np.all(np.isfinite(a), axis=-1)
     good_b = (np.asarray(scores_j)[:, association_joints] > joint_score) & np.all(np.isfinite(b), axis=-1)
-    shared = good_a[:, None, :] & good_b[None, :, :]                               # (Di, Dj, J)
-    Di, Dj, J = shared.shape
+    scored = good_a[:, None, :] & good_b[None, :, :]                               # (Di, Dj, J)
+    Di, Dj, J = scored.shape
     two_views = np.stack([np.broadcast_to(a[:, None], (Di, Dj, J, 2)),
                           np.broadcast_to(b[None, :], (Di, Dj, J, 2))], axis=3)    # (Di, Dj, J, 2, 2)
     two_views = two_views.reshape(-1, 2, 2)                                        # (N, 2 views, 2)
-    weights = np.repeat(shared.reshape(-1, 1), 2, axis=1).astype(np.float64)       # (N, 2)
+    weights = np.repeat(scored.reshape(-1, 1), 2, axis=1).astype(np.float64)       # (N, 2)
     projections = np.stack([projection_i, projection_j])                           # (2, 3, 4)
     X = triangulate_linear(two_views, weights, projections)                        # (N, 3) metres
-    error = reprojection_errors(X, two_views, weights, projections).mean(axis=1)   # (N,), NaN if not shared
+    error = reprojection_errors(X, two_views, weights, projections).mean(axis=1)   # (N,), NaN if not scored
     error = error.reshape(Di, Dj, J)
     behind_joint = np.any(point_depths(X, projections) <= 0, axis=1)               # (N,), NaN -> False
-    behind = np.any(shared & behind_joint.reshape(Di, Dj, J), axis=-1)             # (Di, Dj)
+    behind = scored & behind_joint.reshape(Di, Dj, J)                              # (Di, Dj, J)
+    shared = scored & ~behind                                                      # (Di, Dj, J)
     n_shared = shared.sum(axis=-1)                                                 # (Di, Dj)
     with np.errstate(invalid="ignore", divide="ignore"):
         cost = np.where(shared, error, 0.0).sum(axis=-1) / n_shared               # (Di, Dj)
     cost = np.where(n_shared >= min_shared_joints, cost, np.nan)
-    return np.where(behind, np.nan, cost), np.where(behind, cost, np.nan)
+    return cost, behind.sum(axis=-1)
 
 
 def assign_one_to_one(costs, limit):
@@ -285,27 +288,27 @@ def associate_frame(points, scores, available, projections, association_joints, 
     min_cameras        : int, fewest cameras a person is seen by
     returns     : (person_detections int32 (P, C), -1 if none; person_n_pairs int32 (P,);
                    person_mean_cost float64 (P,), radians; n_conflicts int;
-                   n_pairs_behind int, the pairs refused because a joint lies at or behind a
-                   camera (pair_costs) and whose cost is at or under pair_threshold_rad, i.e.
-                   that the threshold alone would have allowed; summed over the camera pairs)
+                   n_joints_behind int, the joints left out of a pair's cost because they lie
+                   at or behind a camera (pair_costs), in the pairs chosen by the assignment;
+                   summed over the camera pairs)
     """
     available = np.asarray(available, dtype=bool)
     C, D = available.shape
     cameras, detections, costs = [], [], []
-    n_pairs_behind = 0
+    n_joints_behind = 0
     for i in range(C):
         for j in range(i + 1, C):
             di, dj = np.nonzero(available[i])[0], np.nonzero(available[j])[0]
             if len(di) == 0 or len(dj) == 0:
                 continue
-            cost, behind_cost = pair_costs(points[i, di], scores[i, di], points[j, dj], scores[j, dj],
-                                           projections[i], projections[j], association_joints,
-                                           joint_score, min_shared_joints)         # (Di, Dj) each
-            n_pairs_behind += int(np.sum(behind_cost <= pair_threshold_rad))       # NaN -> not counted
+            cost, n_behind = pair_costs(points[i, di], scores[i, di], points[j, dj], scores[j, dj],
+                                        projections[i], projections[j], association_joints,
+                                        joint_score, min_shared_joints)            # (Di, Dj) each
             for r, k in zip(*assign_one_to_one(cost, pair_threshold_rad)):
                 cameras.append((i, j))
                 detections.append((di[r], dj[k]))
                 costs.append(cost[r, k])
+                n_joints_behind += int(n_behind[r, k])
     pair_cameras = np.array(cameras, dtype=np.intp).reshape(-1, 2)
     pair_detections = np.array(detections, dtype=np.intp).reshape(-1, 2)
     costs = np.array(costs, dtype=np.float64)
@@ -313,7 +316,7 @@ def associate_frame(points, scores, available, projections, association_joints, 
     group_of, pair_kept, n_conflicts = resolve_conflicts(group_of, pair_cameras, pair_detections, costs)
     person_detections, person_n_pairs, person_mean_cost = persons_from_groups(
         group_of, pair_cameras[pair_kept], pair_detections[pair_kept], costs[pair_kept], min_cameras)
-    return person_detections, person_n_pairs, person_mean_cost, n_conflicts, n_pairs_behind
+    return person_detections, person_n_pairs, person_mean_cost, n_conflicts, n_joints_behind
 
 
 # ---------------------------------------------------------------------------------------------
