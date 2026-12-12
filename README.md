@@ -17,9 +17,9 @@ OpenCV is not pinned (rtmlib brings it in). The test suite was run with OpenCV 4
 On a machine with an NVIDIA GPU, replace the CPU build with the GPU build after the install above:
 
     pip uninstall -y onnxruntime onnxruntime-gpu
-    pip install onnxruntime-gpu==1.20.1
+    pip install onnxruntime-gpu==1.20.2
 
-Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. 1.20.1 is the version Go2Kin v1 ran. The pose2d stage checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.
+Uninstall both first: the two packages write the same `onnxruntime/` folder, so having both installed leaves a mix of files. The pose2d stage checks that the CUDA execution provider is active and raises if it is not; the run record names the ONNX Runtime package that was installed.
 
 ## Usage
 
