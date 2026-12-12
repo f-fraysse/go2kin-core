@@ -331,19 +331,19 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
 
 **Warnings:** one line when `same_camera_conflicts` is above 0, one when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
 
-**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (11 Dec 2026, lab machine), complete.
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (12 Dec 2026, home machine), complete.
 
 ```json
 {
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "ids",
-  "spec_version": "0.2",
+  "spec_version": "0.3",
   "run_id": "pose2d_interval1",
   "status": "completed",
-  "started_at": "2026-12-11T16:23:22+10:30",
-  "finished_at": "2026-12-11T16:23:24+10:30",
-  "duration_s": 2.00052,
+  "started_at": "2026-12-12T11:59:37+10:30",
+  "finished_at": "2026-12-12T11:59:40+10:30",
+  "duration_s": 3.079587,
   "inputs": {
     "pose2d": {
       "file": "pose2d.h5",
@@ -361,7 +361,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "outputs": {
     "ids": {
       "file": "ids.h5",
-      "sha256": "4df95ba1c2fc298947f7642766f85bc198dc40e22bf8f0d480aa61cf7b668436"
+      "sha256": "9a83c37d2b1f12cb752c62ca14d85971e467eda9b567ec1f277b80aa3b98a0ef"
     }
   },
   "parameters": {
@@ -436,7 +436,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "9cc0010a0ed985abdaf8d63223d23a1dbbf9e25a",
+    "git_commit": "f69e9926eb3666c77a891d16a5e3db9059178119",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -445,7 +445,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
     "opencv": "4.11.0"
   },
   "execution": {},
-  "fingerprint": "sha256:afda97059bc43df550b1dad4212742e5fef5bb0045c3a9fba0061dabcd18486d",
+  "fingerprint": "sha256:98f944080317c43ff616f121218e6cffa788e0987efc4422992dc07c74458c53",
   "warnings": [
     "1 keypoint(s) could not be undistorted (the round trip failed) and were left out"
   ],
@@ -484,16 +484,16 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
       "cam04": 2
     },
     "pair_cost_rad": {
-      "median": 0.0017238209256902337,
-      "p95": 0.00291935249697417
+      "median": 0.0017388040432706475,
+      "p95": 0.0029266894329339267
     },
     "pair_cost_px": {
-      "median": 3.41012818665322,
-      "p95": 5.775174258730997,
+      "median": 3.4397683603066693,
+      "p95": 5.789688464787532,
       "focal_length_px": 1978.2380732428883
     },
     "pair_threshold_px": 15.034609356645952,
-    "pairs_behind_camera": 56,
+    "joints_behind_camera": 81,
     "same_camera_conflicts": 0,
     "largest_matched_distance_m": 0.25021660157120523,
     "longest_gap_bridged_frames": 2,
