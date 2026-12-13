@@ -143,7 +143,9 @@ def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_
 def assign_one_to_one(costs, limit):
     """One-to-one assignment of rows to columns with a limit, where leaving a row or column
     unpaired has a cost set by the limit (Kuhn 1955, Munkres 1957, via
-    scipy.optimize.linear_sum_assignment; the cost of leaving one unpaired: ours, session 4f).
+    scipy.optimize.linear_sum_assignment; the cost of leaving one unpaired is the cost of
+    non-assignment used in multi-object tracking, e.g. MATLAB's assignDetectionsToTracks and
+    the lap solver's cost_limit).
 
     An entry costing less than the limit is allowed; one at or above it, or NaN, cannot be
     chosen. A chosen pair is worth limit - cost; an unpaired row or column is worth 0. The pairs
