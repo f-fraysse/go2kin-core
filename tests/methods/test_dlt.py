@@ -5,6 +5,7 @@ from go2kin_core.methods.dlt import (
     build_dlt_rows,
     point_depths,
     project_points,
+    ray_distances,
     reprojection_errors,
     solve_homogeneous,
     triangulate_linear,
@@ -116,3 +117,66 @@ def test_reprojection_error_equals_a_known_shift():
     mask = np.ones_like(errors, bool)
     mask[2, 1] = mask[0, 3] = False
     np.testing.assert_allclose(errors[mask], 0.0, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------------------------
+# ray_distances
+# ---------------------------------------------------------------------------------------------
+
+_, _, R_CAM, T_CAM, _ = square_cameras()
+CENTRES = -np.einsum("cji,cj->ci", R_CAM, T_CAM)          # (C, 3) camera centres -R^T t, world, metres
+
+
+def point_on_ray(camera, xy, distance):
+    """World point at `distance` metres from the camera centre along the ray of observation xy."""
+    ray = R_CAM[camera].T @ np.array([xy[0], xy[1], 1.0])                          # world direction
+    return CENTRES[camera] + distance * ray / np.linalg.norm(ray)
+
+
+def perpendicular(camera, xy):
+    """A unit world vector perpendicular to the ray of observation xy."""
+    ray = R_CAM[camera].T @ np.array([xy[0], xy[1], 1.0])
+    v = np.cross(ray, [0.0, 0.0, 1.0])
+    return v / np.linalg.norm(v)
+
+
+def test_ray_distance_zero_for_exact_data():
+    d = ray_distances(POINTS, observations(POINTS, P), P)
+    assert d.shape == (len(POINTS), 4) and d.dtype == np.float64
+    np.testing.assert_allclose(d, 0.0, atol=1e-12)
+
+
+def test_ray_distance_equals_a_known_perpendicular_displacement():
+    x = observations(POINTS, P)
+    moved = POINTS.copy()
+    moved[1] += 0.03 * perpendicular(2, x[1, 2])                                    # 3 cm off camera 2's ray
+    assert ray_distances(moved, x, P)[1, 2] == pytest.approx(0.03, rel=1e-9)
+
+
+def test_ray_distance_unchanged_along_the_ray():
+    xy = np.array([0.2, -0.1])
+    offset = 0.05 * perpendicular(0, xy)
+    near = point_on_ray(0, xy, 2.0) + offset
+    far = point_on_ray(0, xy, 9.0) + offset
+    d = ray_distances(np.stack([near, far]), np.tile(xy, (2, 1, 1)), P[:1])         # (2, 1)
+    np.testing.assert_allclose(d[:, 0], 0.05, rtol=1e-9)
+
+
+def test_ray_distance_same_at_image_centre_and_corner():
+    # 1920 x 1080 at f = 1400 px: (0.6, 0.35) is pixel (1800, 1030), near the bottom-right corner.
+    for xy in (np.array([0.0, 0.0]), np.array([0.6, 0.35])):
+        X = point_on_ray(0, xy, 5.0) + 0.02 * perpendicular(0, xy)
+        assert ray_distances(X[None], xy[None, None], P[:1])[0, 0] == pytest.approx(0.02, rel=1e-9)
+
+
+def test_ray_distance_nan_in_nan_out():
+    x = observations(POINTS, P)
+    X = POINTS.copy()
+    X[0] = np.nan                                       # point 0 missing
+    x[2, 1] = np.nan                                    # observation (2, 1) missing
+    d = ray_distances(X, x, P)
+    nan = np.zeros_like(d, bool)
+    nan[0] = True
+    nan[2, 1] = True
+    np.testing.assert_array_equal(np.isnan(d), nan)
+    np.testing.assert_allclose(d[~nan], 0.0, atol=1e-12)

@@ -114,3 +114,32 @@ def reprojection_errors(points_3d, points_2d, weights, projections):
     projected = np.stack([project_points(points_3d, P) for P in projections], axis=1)   # (N, C, 2)
     errors = np.linalg.norm(projected - points_2d, axis=-1)                              # (N, C)
     return np.where(np.asarray(weights) > 0, errors, np.nan)
+
+
+def ray_distances(points_3d, points_2d, projections):
+    """Perpendicular distance from each 3D point to the viewing ray of each of its observations:
+    the line through the camera centre in the direction of the observation (ours, session 5d,
+    14 Dec 2026; the same quantity mc_reconstruction (CAMERA, University of Bath) tests in its
+    RANSAC).
+
+    In the camera's frame the point is Xc = R X + t and the ray's unit direction is
+    d = (x, y, 1) / |(x, y, 1)|; the distance is |Xc - (Xc . d) d|. It is exact anywhere in the
+    image, unlike a reprojection error in normalised coordinates times the distance to the camera,
+    which overstates it away from the image centre. The distance is to the full line: a point
+    behind the camera is not detected here (see point_depths).
+
+    points_3d   : float (N, 3), world points, metres; NaN where missing
+    points_2d   : float (N, C, 2), observations in normalised image coordinates; NaN where missing
+    projections : float64 (C, 3, 4), P = [R | t] (camera.normalised_projection_matrix), R
+                  orthonormal; not K [R | t]
+    returns     : float64 (N, C), distance, metres; NaN where the point or the observation is NaN
+    """
+    X = np.asarray(points_3d, dtype=np.float64)                               # (N, 3)
+    xy = np.asarray(points_2d, dtype=np.float64)                              # (N, C, 2)
+    P = np.asarray(projections, dtype=np.float64)
+    R, t = P[:, :, :3], P[:, :, 3]                                            # (C, 3, 3), (C, 3)
+    Xc = np.einsum("cij,nj->nci", R, X) + t                                   # (N, C, 3), camera frame
+    ray = np.concatenate([xy, np.ones(xy.shape[:-1] + (1,))], axis=-1)        # (N, C, 3), (x, y, 1)
+    d = ray / np.linalg.norm(ray, axis=-1, keepdims=True)                     # (N, C, 3), unit
+    along = np.sum(Xc * d, axis=-1, keepdims=True)                            # (N, C, 1), Xc . d
+    return np.linalg.norm(Xc - along * d, axis=-1)                            # (N, C)
