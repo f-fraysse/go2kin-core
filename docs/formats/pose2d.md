@@ -7,7 +7,7 @@ The pose2d stage (detection and 2D pose) writes one `pose2d.h5` per run. It hold
 The file holds raw model output only:
 
 - **No identities.** A detection is not yet a person; association assigns identities.
-- **No filtering.** The pose2d stage adds no filter of its own: nothing is removed for low score, small size or overlap (P2). The one exception is inside the detector: YOLOX's score threshold and its non-maximum suppression (NMS) of overlapping boxes are part of how it produces boxes, and their values go in the run record. RTMPose returns all K keypoints for every box it is given. Any further threshold is applied later and recorded there.
+- **No filtering.** The pose2d stage adds no filter of its own: nothing is removed for low score, small size or overlap (P2), except that between detector frames a pose whose rebuilt box is empty gets no pose (Rules, Detection interval). The one exception is inside the detector: YOLOX's score threshold and its non-maximum suppression (NMS) of overlapping boxes are part of how it produces boxes, and their values go in the run record. RTMPose returns all K keypoints for every box it is given. Any further threshold is applied later and recorded there.
 - **No sync.** Each camera keeps its own frame numbers; offsets from `sync.json` are applied downstream.
 - **No undistortion.** Coordinates are in the original image.
 - **No provenance beyond the essentials.** Models, hashes, parameters and software versions go in the stage's JSON run record, next to this file.
@@ -65,9 +65,19 @@ Datasets are chunked along frames and gzip-compressed, so the NaN padding costs 
 
 **Empty frames.** A frame with no detection has `n_detections[f] = 0` and every slot empty (NaN, `bbox_source` = -1). Every frame of the video has an entry.
 
-**Detection interval.** The detector runs every `detection_interval` frames (run record; default 1 = every frame). On the frames in between, each box is rebuilt from the same slot's keypoints in the previous frame: min and max over all K keypoints, enlarged 1.25× about its centre, as rtmlib's `pose_to_bbox` does. These boxes have `bbox_source` = 0. A person who enters between two detection frames appears only from the next detection frame.
+**Detection interval.** The detector runs every `detection_interval` frames (run record; default 1 = every frame). On the frames in between, the box of each pose is rebuilt from that pose's keypoints in the previous frame (`methods/boxes.py`, `propagated_boxes`):
 
-**Nothing is clipped or filtered.** Boxes and keypoints may extend beyond the image. Small boxes, overlapping detections and low scores are all kept.
+1. keep the keypoints scoring at least `box_keypoint_score` (0.3);
+2. take the smallest and largest x and y of those keypoints;
+3. enlarge that box `box_expansion` (1.25) times about its centre;
+4. clip it to the image, [0, W] × [0, H];
+5. if no keypoint was kept, or the clipped box has no width or no height (which includes a box wholly outside the image), the pose has no box: it gets no pose on this frame and is not carried forward until the next detector frame.
+
+The rebuilt boxes have `bbox_source` = 0. They fill the slots in the previous frame's order; a pose with no box leaves no slot, and the poses after it move up. The record's `qa` counts these poses per camera (`poses_without_box`). A person who enters between two detection frames appears only from the next detection frame.
+
+This rule is ours (session 6b). Until pose2d `spec_version` 0.2 the box was rtmlib 0.0.16's `pose_to_bbox`: all K keypoints, whatever their score, enlarged 1.25×, not clipped. Low-scoring keypoints that the pose model placed outside the image then made the box grow far beyond the image, frame after frame, at the image edge. At `detection_interval` 1 no box is rebuilt, and the rule never acts.
+
+**What is clipped and kept.** Detector boxes and keypoints are not clipped: keypoints may lie beyond the image. Only a rebuilt box is clipped to the image (Detection interval). Small boxes, overlapping detections and low scores are all kept; the score gate only decides which keypoints build a rebuilt box.
 
 **Keypoints with a score of 0 or less.** rtmlib marks them by setting their location to -1 before rescaling to image pixels, which turns them into a plausible-looking point near the top-left of the box. The pose2d stage sets their coordinates to NaN just before writing and keeps their score, so no invented point reaches the file. The writer and the reader both reject a file in which such a keypoint has coordinates.
 

@@ -18,6 +18,7 @@ from go2kin_core.pipeline.pose2d_stage import (
     pad_detections,
     pose2d_fingerprint,
     pose2d_parameters,
+    poses_without_box,
 )
 from tests.pipeline import fakes
 from tests.pipeline.fakes import RECORDER_IMAGE_SIZE, TWO_BOXES, Recorder, frames
@@ -44,6 +45,26 @@ def test_pad_detections_no_detection_at_all():
     a = pad_detections(out, 26)
     assert a["keypoints"].shape == (3, 0, 26, 2)
     np.testing.assert_array_equal(a["n_detections"], [0, 0, 0])
+
+
+def test_poses_without_box_counts_the_poses_dropped_between_detector_frames():
+    # frame 0: two detector boxes; pose 0 scores under box_keypoint_score, so it gets no box on frame 1;
+    # frame 4: the detector again (two boxes), and pose 0 is dropped again on frame 5
+    def pose(frame, boxes):
+        keypoints, scores = fakes.fake_pose(frame, boxes)
+        scores[np.isclose(np.asarray(boxes)[:, 0], TWO_BOXES[0][0])] = 0.1
+        return keypoints, scores
+
+    rec = Recorder({0: TWO_BOXES, 4: TWO_BOXES})
+    out = estimate_poses(frames(7), rec.detector, pose, 4, *RULE)
+    a = pad_detections(out, fakes.K)
+    np.testing.assert_array_equal(a["n_detections"], [2, 1, 1, 1, 2, 1, 1])
+    assert poses_without_box(a["n_detections"], 4) == 2
+    assert pose2d_stage.camera_qa(a, 1.0, 4)["poses_without_box"] == 2
+    # a detector frame with fewer boxes than the frame before is not a dropped pose
+    assert poses_without_box(np.array([2, 2, 0, 0, 1, 1]), 2) == 0
+    assert poses_without_box(np.array([3, 1, 0]), 1) == 0
+    assert poses_without_box(np.array([], dtype=np.int32), 4) == 0
 
 
 def test_mask_low_score_keypoints():
@@ -232,6 +253,7 @@ def test_pose2d_run_round_trip_with_fakes(tiny_video, tmp_path):
     qa = back.qa["cam01"]
     assert qa["frames"] == 9 and qa["frames_with_detection"] == 6 and qa["max_detections"] == 2
     assert qa["propagated_boxes"] == 2 + 1 + 2           # frames 1, 5, 7
+    assert qa["poses_without_box"] == 0
     assert qa["keypoints_nan_low_score"] == 10           # one per detection
     assert qa["mean_keypoint_score"] == pytest.approx(0.6)
     assert back.qa["cam02"]["frames"] == 7

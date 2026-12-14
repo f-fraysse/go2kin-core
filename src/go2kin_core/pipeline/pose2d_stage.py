@@ -1,11 +1,13 @@
 """The pose2d stage: person detection and 2D pose, every camera, every frame -> pose2d.h5 + records/pose2d.json.
 
-Replicates Go2Kin v1: YOLOX-x HumanArt detector and RTMPose-x HALPE_26 run through
+Runs the models of Go2Kin v1: YOLOX-x HumanArt detector and RTMPose-x HALPE_26 through
 plain rtmlib 0.0.16 (the models of rtmlib's BodyWithFeet "performance" mode). Go2Kin
 owns the frame loop instead of rtmlib's PoseTracker, and nothing is filtered,
 reordered or silently dropped: every box the detector returns gets a pose, in the
-detector's order. Between detection frames, boxes are rebuilt from the previous
-frame's keypoints exactly as PoseTracker's no-tracking branch does.
+detector's order. Between detection frames, each box is rebuilt from the previous
+frame's keypoints by our rule (methods/boxes.py, propagated_boxes; session 6b), not
+PoseTracker's: a pose whose rebuilt box is empty gets no pose until the next detection
+frame, and is counted in the record's qa (poses_without_box).
 
 Fingerprint (pose2d_fingerprint): video hashes, parameter values except the model URLs
 (FINGERPRINT_EXCLUDED_PARAMETERS), fixed values (FIXED[STAGE], values only), SPEC_VERSION,
@@ -294,7 +296,22 @@ def pose2d_fingerprint(video_hashes, parameters, fixed, model_hashes, software):
     )
 
 
-def camera_qa(arrays, elapsed_s):
+def poses_without_box(n_detections, detection_interval):
+    """Poses given no box between detector frames (ours), from the detection counts alone.
+
+    On a frame f that is not a detector frame (f % detection_interval != 0), each pose of frame
+    f - 1 gives one detection or none (estimate_poses), so n[f - 1] - n[f] poses got no box.
+
+    n_detections       : int (F,), detections per frame
+    detection_interval : int >= 1, frames
+    returns            : int, poses dropped over the video; 0 at detection_interval 1
+    """
+    n = np.asarray(n_detections, dtype=np.int64)
+    between = np.arange(1, len(n)) % detection_interval != 0              # frames 1 .. F-1
+    return int(np.sum((n[:-1] - n[1:])[between]))
+
+
+def camera_qa(arrays, elapsed_s, detection_interval):
     """Quality figures of one camera, from its padded arrays (keypoints raw, before masking)."""
     n = arrays["n_detections"]
     F, D = arrays["bbox_source"].shape
@@ -305,6 +322,7 @@ def camera_qa(arrays, elapsed_s):
         "frames_with_detection": int(np.count_nonzero(n)),
         "max_detections": int(D),
         "propagated_boxes": int(np.count_nonzero(arrays["bbox_source"] == 0)),
+        "poses_without_box": poses_without_box(n, detection_interval),
         "keypoints_nan_low_score": int(np.count_nonzero(scores <= 0)),
         "mean_keypoint_score": float(scores.mean()) if scores.size else None,
         "throughput_fps": float(F / elapsed_s) if elapsed_s > 0 else None,
@@ -442,7 +460,7 @@ def _pose2d_run(videos, output_dir, config, device, workers, video_hashes, resol
         cameras = {}
         for cam_id, result in results.items():
             arrays = result["arrays"]
-            qa[cam_id] = camera_qa(arrays, result["elapsed_s"])
+            qa[cam_id] = camera_qa(arrays, result["elapsed_s"], parameters["detection_interval"]["value"])
             execution["providers"][cam_id] = result["providers"]
             arrays["keypoints"] = mask_low_score_keypoints(arrays["keypoints"], arrays["keypoint_scores"])
             cameras[cam_id] = Pose2dCamera(image_size=result["image_size"], fps=result["fps"],
