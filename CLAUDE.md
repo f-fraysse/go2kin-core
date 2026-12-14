@@ -54,7 +54,7 @@ Example of the wanted layer-1 style:
         _, _, Vt = np.linalg.svd(A)              # all N systems at once
         return Vt[:, -1, :3] / Vt[:, -1, 3:]     # last right singular vector, dehomogenised
 
-(Illustrates the style only; the real triangulation stage adds gating, weight floors and refinement.)
+(Illustrates the style only; the real triangulation stage adds a score gate and camera selection.)
 
 ## Data conventions
 
