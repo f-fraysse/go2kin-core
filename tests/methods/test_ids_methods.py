@@ -8,10 +8,17 @@ Scene: four cameras on a square looking at the centre, with mild distortion
 import numpy as np
 import pytest
 from scipy.optimize import linear_sum_assignment
+from scipy.spatial.transform import Rotation
 
 from go2kin_core.methods.boxes import box_from_keypoints
 from go2kin_core.methods.camera import undistort_points
-from go2kin_core.methods.dlt import point_depths, project_points, reprojection_errors, triangulate_linear
+from go2kin_core.methods.dlt import (
+    point_depths,
+    project_points,
+    ray_distances,
+    reprojection_errors,
+    triangulate_linear,
+)
 from go2kin_core.methods.ids_methods import (
     assign_one_to_one,
     associate_frame,
@@ -28,7 +35,7 @@ from go2kin_core.methods.ids_methods import (
     track_persons,
     track_statistics,
 )
-from tests.methods.synthetic_cameras import FOCAL_PX, world_to_pixels
+from tests.methods.synthetic_cameras import FOCAL_PX, look_at, world_to_pixels
 from tests.methods.synthetic_scene import ASSOCIATION_JOINTS, BODY, K_KEYPOINTS, person, render, scene
 
 # Thresholds used throughout (the values of sessions 4a to 4c, here only as test inputs).
@@ -270,6 +277,131 @@ def test_fewer_than_min_shared_joints_gives_no_pair():
 
 
 # ---------------------------------------------------------------------------------------------
+# The pair cost is an exact angle (session 4k)
+# ---------------------------------------------------------------------------------------------
+
+# Two cameras 90 degrees apart, no distortion, exact normalised points; four joints near TARGET.
+TARGET = np.array([0.0, 0.0, 1.0])
+JOINT_OFFSETS = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])   # (4, 3)
+FOUR_JOINTS = np.arange(4)
+
+
+def exact_angles(X, views, P):
+    """Angle at each camera centre between the observed ray and the direction to X, by hand:
+    arcsin(ray_distances / |R X + t|). X (N, 3), views (N, C, 2), P (C, 3, 4) -> (N, C) rad."""
+    Xc = np.einsum("cij,nj->nci", P[:, :, :3], X) + P[:, :, 3]                    # (N, C, 3)
+    return np.arcsin(ray_distances(X, views, P) / np.linalg.norm(Xc, axis=-1))
+
+
+def two_cameras(distance):
+    """[R | t] (2, 3, 4) of cameras at (-d, -d, 1) and (d, -d, 1) looking at TARGET (sqrt(2) d away)."""
+    return np.stack([np.hstack([R, t[:, None]]) for R, t in
+                     (look_at((-distance, -distance, 1.0), TARGET), look_at((distance, -distance, 1.0), TARGET))])
+
+
+def turned(P, radius, phi):
+    """The same camera turned about its centre, so that what it saw on its axis is seen at
+    normalised radius `radius`, image direction phi. The world rays do not change."""
+    alpha = np.arctan(radius)
+    direction = np.array([np.sin(alpha) * np.cos(phi), np.sin(alpha) * np.sin(phi), np.cos(alpha)])
+    axis = np.cross([0.0, 0.0, 1.0], direction)
+    Q = Rotation.from_rotvec(alpha * axis / np.linalg.norm(axis)).as_matrix()     # Q (0, 0, 1) = direction
+    return Q @ P
+
+
+def centre(P):
+    return -P[:, :3].T @ P[:, 3]
+
+
+def normal_to_both_rays(X, P):
+    """Unit (N, 3), perpendicular to X - c of both cameras of P (2, 3, 4)."""
+    n = np.cross(X - centre(P[0]), X - centre(P[1]))
+    return n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+def ray_turned(X, P, n, angle):
+    """Normalised observation of X by camera P whose ray is turned by `angle` (rad) towards n (n
+    perpendicular to X - c): the projection of X + |X - c| tan(angle) n. (N, 2)."""
+    distance = np.linalg.norm(X - centre(P), axis=1, keepdims=True)
+    return project_points(X + distance * np.tan(angle) * n, P)
+
+
+def cost_of(a, b, P, scores_a=None, scores_b=None, joints=FOUR_JOINTS):
+    """pair_costs of one detection in each camera; a, b (K, 2) normalised."""
+    scores_a = np.ones((1, len(a))) if scores_a is None else scores_a
+    scores_b = np.ones((1, len(b))) if scores_b is None else scores_b
+    return pair_costs(a[None], scores_a, b[None], scores_b, P[0], P[1], joints, JOINT_SCORE, MIN_SHARED)[0][0, 0]
+
+
+def cost_before_session_4k(a, b, P):
+    """The cost pair_costs had before session 4k, by hand: the mean reprojection error in
+    normalised coordinates of the two-view points (weights 1). For comparison only."""
+    views = np.stack([a, b], axis=1)                                               # (J, 2, 2)
+    w = np.ones((len(a), 2))
+    return reprojection_errors(triangulate_linear(views, w, P), views, w, P).mean()
+
+
+def test_same_angular_error_costs_the_same_at_the_centre_and_near_a_corner():
+    # View 2's rays are turned by 0.004 rad; then both cameras are turned about their centres so
+    # that the joints are seen near a corner (radius about 0.9) instead of at the centre. The world
+    # rays, so the angles between them, do not change. The cost moves by 3.9 %, not 0: the linear
+    # triangulation in normalised coordinates is not invariant to turning a camera, and near the
+    # corner its point lies off the common perpendicular of the two rays (session 4k, Part A).
+    # The cost before session 4k moved by 51 %.
+    P = two_cameras(3.0)
+    X = TARGET + 0.05 * JOINT_OFFSETS
+    n = normal_to_both_rays(X, P)
+    new, old, radius = {}, {}, {}
+    for where, Q in {"centre": P,
+                     "corner": np.stack([turned(P[0], 0.9, np.pi / 4), turned(P[1], 0.9, 3 * np.pi / 4)])}.items():
+        a, b = project_points(X, Q[0]), ray_turned(X, Q[1], n, 0.004)
+        new[where], old[where] = cost_of(a, b, Q), cost_before_session_4k(a, b, Q)
+        radius[where] = max(np.linalg.norm(a, axis=1).max(), np.linalg.norm(b, axis=1).max())
+    assert radius["centre"] < 0.05 and radius["corner"] > 0.85
+    assert new["corner"] / new["centre"] == pytest.approx(1.0, abs=0.05)
+    assert old["corner"] / old["centre"] > 1.3
+
+
+def test_at_the_image_centre_the_cost_is_the_normalised_reprojection_error():
+    # The joint on both optical axes; view 2 offset by 0.003 in normalised y, out of the epipolar
+    # plane (horizontal here), so the rays do not meet. Equal to first order in the offset.
+    P = two_cameras(3.0)
+    a, b = project_points(TARGET[None], P[0]), project_points(TARGET[None], P[1]) + np.array([[0.0, 0.003]])
+    joints = np.array([0, 0, 0])                         # the same joint three times, to meet MIN_SHARED
+    expected = cost_before_session_4k(a[joints], b[joints], P)
+    assert cost_of(a, b, P, joints=joints) == pytest.approx(expected, rel=1e-3)
+    assert expected == pytest.approx(0.0015, rel=1e-3)
+
+
+def test_the_same_error_in_metres_costs_half_as_much_at_twice_the_distance():
+    # The scene twice as large (cameras and joints), the same 5 mm error of view 2's joints,
+    # perpendicular to both rays.
+    costs = []
+    for scale in (1.0, 2.0):
+        P = two_cameras(3.0 * scale)
+        X = TARGET + scale * 0.05 * JOINT_OFFSETS
+        b = project_points(X + 0.005 * normal_to_both_rays(X, P), P[1])
+        costs.append(cost_of(project_points(X, P[0]), b, P))
+    assert costs[1] / costs[0] == pytest.approx(0.5, rel=1e-4)                      # 0.5000002
+
+
+def test_pair_cost_triangulates_with_weights_1_not_scores():
+    # Scores 0.2 and 0.95 and rays that do not meet: the cost is, exactly, the mean exact angle at
+    # the points triangulated with weights 1, not at those triangulated with the scores as weights.
+    P = two_cameras(3.0)
+    X = TARGET + 0.05 * JOINT_OFFSETS
+    a, b = project_points(X, P[0]), ray_turned(X, P[1], normal_to_both_rays(X, P), 0.004)
+    cost = cost_of(a, b, P, np.full((1, 4), 0.2), np.full((1, 4), 0.95))
+    views = np.stack([a, b], axis=1)                                               # (J, 2, 2)
+
+    def by_hand(weights):
+        return exact_angles(triangulate_linear(views, weights, P), views, P).mean(axis=1).sum() / 4
+
+    assert cost == by_hand(np.ones((4, 2)))
+    assert cost != by_hand(np.tile([0.2, 0.95], (4, 1)))
+
+
+# ---------------------------------------------------------------------------------------------
 # Cheirality: a pair must triangulate in front of both cameras
 # ---------------------------------------------------------------------------------------------
 
@@ -312,7 +444,7 @@ def test_pair_in_front_of_the_cameras_is_unaffected():
                                  ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
     views = points[:2, 0, ASSOCIATION_JOINTS].transpose(1, 0, 2)                   # (J, 2 views, 2)
     w = np.ones((len(ASSOCIATION_JOINTS), 2))
-    expected = reprojection_errors(triangulate_linear(views, w, P[:2]), views, w, P[:2]).mean()
+    expected = exact_angles(triangulate_linear(views, w, P[:2]), views, P[:2]).mean()   # session 4k: the exact angle
     assert costs[0, 0] == pytest.approx(expected, rel=1e-12) and costs[0, 0] > 0
     assert n_behind[0, 0] == 0
 
@@ -328,7 +460,7 @@ def person_with_joints_behind(n_moved):
 
 def test_pair_with_one_joint_behind_a_camera_is_kept():
     # One of 12 joints behind cameras 0 and 1 (the real pairs of session 4f): the pair is kept,
-    # and its cost is the mean reprojection error over the other 11 joints.
+    # and its cost is the mean exact angle over the other 11 joints.
     _, _, P = scene()
     _, moved = person_with_joints_behind(1)
     points, scores, available = exact_frame([moved], [[0, 1]], P)
@@ -339,7 +471,7 @@ def test_pair_with_one_joint_behind_a_camera_is_kept():
     X = triangulate_linear(views, w, P[:2])                                        # (J, 3)
     behind = np.any(point_depths(X, P[:2]) <= 0, axis=1)                           # (J,)
     assert behind.tolist() == [True] + [False] * (len(ASSOCIATION_JOINTS) - 1)
-    expected = reprojection_errors(X[1:], views[1:], w[1:], P[:2]).mean()          # over the 11 in front
+    expected = exact_angles(X[1:], views[1:], P[:2]).mean()                        # over the 11 in front
     costs, n_behind = pair_costs(points[0], scores[0], points[1], scores[1], P[0], P[1],
                                  ASSOCIATION_JOINTS, JOINT_SCORE, MIN_SHARED)
     assert costs[0, 0] == pytest.approx(expected, rel=1e-12)

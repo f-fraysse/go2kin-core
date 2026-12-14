@@ -15,8 +15,8 @@ Detections of one frame, padded per camera (axis order: cameras, detections, key
   scores    : float (C, D, K), keypoint scores of the pose model
   available : bool (C, D), slot filled and kept by the duplicates step
 "Association joints" are the model's association_keypoints (model facts), passed as their
-indices into the K keypoints. Normalised image coordinates make the pair cost an angle: a
-distance in them is a distance in pixels divided by the focal length (radians, small-angle).
+indices into the K keypoints. The pair cost is an exact angle, in radians (pair_costs): it does
+not depend on the resolution, lens or zoom, nor on where in the image the joints fall.
 """
 
 import numpy as np
@@ -24,7 +24,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from go2kin_core.methods.dlt import point_depths, reprojection_errors, triangulate_linear
+from go2kin_core.methods.dlt import point_depths, ray_distances, triangulate_linear
 
 
 # ---------------------------------------------------------------------------------------------
@@ -92,9 +92,17 @@ def mark_duplicates(distances, scores, duplicate_threshold):
 def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_j,
                association_joints, joint_score, min_shared_joints):
     """Cost of pairing each detection of camera i with each detection of camera j (ours,
-    session 4a): over the shared joints, the two-view linear triangulation
-    (dlt.triangulate_linear, weights 1) and the mean reprojection error over those joints and
-    both views.
+    session 4a; the exact angle, session 4k, decided 14 Dec 2026): each shared joint is
+    triangulated from the two views (dlt.triangulate_linear, weights 1); the cost is the mean,
+    over those joints and both views, of the angle at the camera centre between the ray through
+    the detected joint and the direction to the triangulated joint, in radians:
+
+        angle = arcsin( dlt.ray_distances / |R X + t| )
+
+    the distance from the triangulated point to the observed ray over the point's distance from
+    the camera centre. The angle is exact anywhere in the image. At the image centre it equals
+    the reprojection error in normalised image coordinates (the cost before session 4k); away
+    from the centre that error overstates the angle, by up to (1 + r^2) at normalised radius r.
 
     A shared joint is an association joint that scores above joint_score in both views and
     whose two-view triangulation lies in front of both cameras (depth > 0, dlt.point_depths;
@@ -111,8 +119,8 @@ def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_
     association_joints : int (J,), indices of the association joints in K
     joint_score        : float, a joint counts when its score is above this in both views
     min_shared_joints  : int, fewer shared joints than this: no pair
-    returns            : (costs float64 (Di, Dj), mean reprojection error in normalised image
-                          coordinates (radians, small-angle); NaN = no pair;
+    returns            : (costs float64 (Di, Dj), mean angle between observed ray and
+                          triangulated point, radians; NaN = no pair;
                           n_behind int (Di, Dj), joints scoring above joint_score in both views
                           but left out because they lie at or behind a camera)
     """
@@ -128,8 +136,9 @@ def pair_costs(points_i, scores_i, points_j, scores_j, projection_i, projection_
     weights = np.repeat(scored.reshape(-1, 1), 2, axis=1).astype(np.float64)       # (N, 2)
     projections = np.stack([projection_i, projection_j])                           # (2, 3, 4)
     X = triangulate_linear(two_views, weights, projections)                        # (N, 3) metres
-    error = reprojection_errors(X, two_views, weights, projections).mean(axis=1)   # (N,), NaN if not scored
-    error = error.reshape(Di, Dj, J)
+    Xc = np.einsum("cij,nj->nci", projections[:, :, :3], X) + projections[:, :, 3]    # (N, 2, 3), camera frames
+    angle = np.arcsin(ray_distances(X, two_views, projections) / np.linalg.norm(Xc, axis=-1))  # (N, 2) rad
+    error = angle.mean(axis=1).reshape(Di, Dj, J)                                  # NaN if not scored
     behind_joint = np.any(point_depths(X, projections) <= 0, axis=1)               # (N,), NaN -> False
     behind = scored & behind_joint.reshape(Di, Dj, J)                              # (Di, Dj, J)
     shared = scored & ~behind                                                      # (Di, Dj, J)
@@ -284,7 +293,7 @@ def associate_frame(points, scores, available, projections, association_joints, 
     association_joints : int (J,), indices of the association joints in K
     joint_score        : float, a joint counts in a pair when it scores above this in both views
     min_shared_joints  : int, fewer shared joints than this: no pair
-    pair_threshold_rad : float, radians (pixels / focal length); the limit of the assignment:
+    pair_threshold_rad : float, radians (the exact angle of pair_costs); the limit of the assignment:
                          the largest pair cost (excluded) and the cost of leaving a detection
                          unpaired
     min_cameras        : int, fewest cameras a person is seen by
