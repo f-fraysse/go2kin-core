@@ -29,6 +29,7 @@ import h5py
 import numpy as np
 
 from go2kin_core.formats._json import CAMERA_ID_PATTERN, SCHEMA_VERSION
+from go2kin_core.methods.pose3d_methods import AVAILABLE_NOT_USED, NOT_AVAILABLE, USED   # camera_state values
 
 KIND = "go2kin.pose3d"
 # Frames per HDF5 chunk and gzip level: as for pose2d.h5 (formats/pose2d_formats.py); they affect file
@@ -44,8 +45,6 @@ DATASETS = {
     "residual": np.float32,
 }
 _ROOT_ATTRS = ("kind", "schema_version", "cameras", "keypoint_names", "fps")
-# camera_state values (as in methods/pose3d_methods.py)
-NOT_AVAILABLE, AVAILABLE_NOT_USED, USED = 0, 1, 2
 
 
 @dataclass(eq=False)
