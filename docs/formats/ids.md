@@ -27,7 +27,7 @@ The file does not hold:
 - **One frame rate.** All cameras must have the same frame rate (read from `pose2d.h5`); otherwise the stage refuses, naming the rates. `fps` is that rate.
 - **Cameras** are keyed by camera ID, in the order of the `cameras` attribute (the order of `pose2d.h5`).
 - **Detection indices** are the slots of `pose2d.h5` in that camera's own frame `camera_frame[f, c]`.
-- **`pair_cost` is an angle in radians**: a mean reprojection error in normalised image coordinates (pixels after undistortion, divided by the focal length). To read it in pixels, multiply by the camera's focal length in pixels, from `calibration.json` (the mean of `matrix[0][0]` and `matrix[1][1]`). For example, a cost of 0.004 rad is 7.9 px on a camera with a focal length of 1978 px (the 4K regression cameras), and 4.0 px on one of 1008 px (1080p).
+- **`pair_cost` is an angle in radians**: a mean reprojection error in normalised image coordinates (pixels after undistortion, divided by the focal length). To read it in pixels, multiply by the camera's focal length in pixels, from `calibration.json` (the mean of `matrix[0][0]` and `matrix[1][1]`). For example, a cost of 0.004 rad is 7.9 px on a camera with a focal length of 1978 px (the 4K regression cameras), and 4.4 px on one of 1103 px (1080p).
 - **Missing values:** -1 for indices, NaN for costs (data conventions in `CLAUDE.md`). Integers are int32, costs float32.
 
 ## Layout
