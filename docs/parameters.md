@@ -48,3 +48,28 @@ What 0.0076 rad is in pixels (pixels = 0.0076 × focal length in pixels):
 | 3840 × 2160 (4K), same lens modes as the 1080p trials | 2015 – 2389 | 15.3 – 18.2 | computed: f × 3840 / 1920 |
 
 The computed rows scale the focal length with the image width; they assume the lens mode crops the sensor the same way at each resolution, which has not been checked on the cameras.
+
+## pose3d: triangulation
+
+| Name | Kind | Value | Unit | Reason / source | Defined in | Changed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `residual_threshold_m` | parameter (default) | 0.100 | metres: mean distance from the 3D point to the rays of the set's cameras | **Provisional.** A set of cameras passes when the mean distance from the 3D point to its cameras' rays is at most this. 100 mm is the inlier limit of mc_reconstruction (CAMERA, University of Bath); Pose2Sim's default (15 px, taken at 1080p and 5.3 m, the median camera distance of our trials) corresponds to about 70 mm. Session 5d could not separate the two: two of its four 4-camera trials turned out to be out of sync. To be set on datasets with reference data. To run the "never drop" rule (every set in front of its cameras passes), give a threshold far larger than any scene, for example 1000; there is no special value for it. | `pipeline/method_parameters.py` `DEFAULTS["pose3d"]["residual_threshold_m"]` | 2026-12-14, created |
+| `min_cameras` | parameter (default) | 3 | cameras | **Provisional.** The minimum set size is `min(min_cameras, cameras available for the point)`. Two cameras cannot check themselves; three can detect a fault but not say which camera is wrong; four or more can. Session 5d: every gross error came from a point solved from 2 cameras while more were available. Pose2Sim's `min_cameras_for_triangulation` is 2 and applies to every point. | `pipeline/method_parameters.py` `DEFAULTS["pose3d"]["min_cameras"]` | 2026-12-14, created |
+| `keypoint_score` | fixed | 0.3 | pose model keypoint score | A camera is not used for a keypoint that scores below this. Pose2Sim's default (`likelihood_threshold_triangulation`), the value Go2Kin v1 ran, and the value of sessions 5c and 5d. | `pipeline/method_parameters.py` `FIXED["pose3d"]["keypoint_score"]` | 2026-12-14, created |
+
+The stage also records the three undistortion constants of `methods/camera.py` (`UNDISTORT_MAX_ITERATIONS`, `UNDISTORT_TOLERANCE_PX`, `ROUND_TRIP_TOLERANCE_PX`; rows in the ids table above).
+
+### Why the threshold is a distance
+
+The test asks whether the cameras of a set agree on where the point is. Each camera sees the point along a ray, the line from the camera through the keypoint it detected. The residual of a camera is how far the 3D point lies from that ray, in metres, measured at the point.
+
+- **A camera's error stays about the same as a distance at the subject, not as an angle.** Seen as an angle (or in pixels), the same error at the subject is larger the closer the subject is to the camera. Session 5d measured it on the well-synced trials: from the closest to the farthest bin of camera distance, the median residual changed by a factor of 1.40 in millimetres against 4.04 in milliradians (`P01_test_new_sync`), and 1.37 against 1.78 (`P01_180COD_001`). A threshold in metres therefore treats near and far cameras alike; one in pixels or radians would be loose for far cameras and strict for near ones.
+- **The distance is exact.** It is the perpendicular distance from the point to the ray (`methods/dlt.py`, `ray_distances`), not a pixel error scaled by depth. The same 3D error gives the same distance wherever the keypoint falls in the image, centre or corner.
+
+What 0.100 m is as an angle and in pixels, for a point at the image centre (computed, not measured: angle = atan(0.1 / d), pixels = focal length × tan(angle)). The focal lengths are the medians of the regression trials' calibrations, the mean of `matrix[0][0]` and `matrix[1][1]` (session 5f):
+
+| Distance from the camera | Angle | Pixels, 1920 × 1080 (f = 1103 px, P01 trials) | Pixels, 3840 × 2160 (f = 1978 px, walk trials) |
+| --- | --- | --- | --- |
+| 3 m | 33.3 mrad | 36.8 | 65.9 |
+| 5 m | 20.0 mrad | 22.1 | 39.6 |
+| 8 m | 12.5 mrad | 13.8 | 24.7 |

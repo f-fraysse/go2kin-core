@@ -13,11 +13,13 @@ from pathlib import Path
 from go2kin_core.formats.config import config_from_dict, read_config
 from go2kin_core.pipeline.ids_stage import ids_parameters
 from go2kin_core.pipeline.pose2d_stage import pose2d_parameters
+from go2kin_core.pipeline.pose3d_stage import pose3d_parameters
 
 # Section name -> validator: dict of the user's values -> {name: {"value", "source"}}; raises ValueError.
 SECTION_VALIDATORS = {
     "pose2d": pose2d_parameters,
     "ids": ids_parameters,
+    "pose3d": pose3d_parameters,
 }
 
 

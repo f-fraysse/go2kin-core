@@ -36,8 +36,9 @@ def test_load_config_relative_path_rejected():
 
 
 def test_unknown_section_rejected():
-    with pytest.raises(ValueError, match=r"unknown sections \['pose3d'\] \(allowed: \['ids', 'pose2d'\]\)"):
-        validate_config({"pose3d": {}})
+    with pytest.raises(ValueError,
+                       match=r"unknown sections \['not_a_stage'\] \(allowed: \['ids', 'pose2d', 'pose3d'\]\)"):
+        validate_config({"not_a_stage": {}})
 
 
 def test_unknown_key_in_pose2d_rejected_by_the_stage_validator():
@@ -51,12 +52,17 @@ def test_two_bad_sections_both_reported(monkeypatch):
 
     monkeypatch.setitem(config_module.SECTION_VALIDATORS, "fake", fake_parameters)
     with pytest.raises(ValueError) as info:
-        validate_config({"pose2d": {"detection_interval": 0}, "fake": {"x": 1}, "pose3d": {}})
+        validate_config({"pose2d": {"detection_interval": 0}, "fake": {"x": 1}, "not_a_stage": {}})
     message = str(info.value)
     assert "3 error(s)" in message
     assert "pose2d config: detection_interval" in message
     assert "fake config: bad value 1" in message
-    assert "unknown sections ['pose3d']" in message
+    assert "unknown sections ['not_a_stage']" in message
+
+
+def test_bad_pose3d_value_rejected_by_the_stage_validator():
+    with pytest.raises(ValueError, match=r"pose3d config: min_cameras must be an integer of at least 2, got 1"):
+        validate_config(load_config({"pose3d": {"min_cameras": 1}}))
 
 
 def test_source_user_for_present_keys_default_for_the_rest():
