@@ -4,7 +4,7 @@ Reads <regression dir>/regression_index.json. For each trial (all, or those name
 --trials) it calls process_trial on the trial's converted videos, calibration.json and
 sync.json, with the video SHA-256 values from the trial's adapter_record.json, and writes to
 
-    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, ids.h5, records/)
+    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, ids.h5, pose3d.h5, records/)
     <regression dir>/<trial>/runs/<run name>.log   this tool's log of the run, appended to on each call
 
 The log sits beside the run folder so that the run folder holds only what the core wrote.

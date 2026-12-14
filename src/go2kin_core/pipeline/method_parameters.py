@@ -30,7 +30,7 @@ DEFAULTS = {
         "duplicate_threshold": 0.1,
         # Radians (small-angle: mean reprojection error of the shared association joints in both views, px, over
         # the focal length, px); ours, empirical: 15 px at the 4K regression trials' median focal length
-        # (1978 px, 3840 x 2160), about 7.7 px at 1080p (f = 1008 px). Session 4b, in px: at 10, 15, 20 px,
+        # (1978 px, 3840 x 2160), about 8.4 px at 1080p (f = 1103 px). Session 4b, in px: at 10, 15, 20 px,
         # 2, 10, 37 frames of walk_001 had a wrong group. An angle, so it holds at any resolution, lens or zoom
         # (decided 11 Dec 2026; value chosen by Francois, 11 Dec 2026). Pixels = value x focal length in px.
         "pair_threshold_rad": 0.0076,
