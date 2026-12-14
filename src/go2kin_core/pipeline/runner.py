@@ -22,10 +22,11 @@ from go2kin_core.formats.calibration import read_calibration
 from go2kin_core.formats.hashing import sha256_file
 from go2kin_core.formats.run_record import read_run_record
 from go2kin_core.formats.sync import read_sync
-from go2kin_core.pipeline import ids_stage, pose2d_stage
+from go2kin_core.pipeline import ids_stage, pose2d_stage, pose3d_stage
 from go2kin_core.pipeline.config import load_config, validate_config
 from go2kin_core.pipeline.ids_stage import ids_run, ids_run_fingerprint
 from go2kin_core.pipeline.pose2d_stage import pose2d_run, pose2d_run_fingerprint
+from go2kin_core.pipeline.pose3d_stage import pose3d_run, pose3d_run_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,8 @@ STAGES = (
           reads=(), fingerprint=pose2d_run_fingerprint, run=pose2d_run),
     Stage(name=ids_stage.STAGE, output_file=ids_stage.OUTPUT_FILE, record_file=ids_stage.RECORD_FILE,
           reads=("calibration", "sync"), fingerprint=ids_run_fingerprint, run=ids_run),
+    Stage(name=pose3d_stage.STAGE, output_file=pose3d_stage.OUTPUT_FILE, record_file=pose3d_stage.RECORD_FILE,
+          reads=("calibration",), fingerprint=pose3d_run_fingerprint, run=pose3d_run),
 )
 
 

@@ -20,6 +20,7 @@ from go2kin_core.pipeline import ids_stage, pose2d_stage, runner
 from go2kin_core.pipeline.fingerprint import fingerprint
 from go2kin_core.pipeline.ids_stage import _ids_run, _ids_run_fingerprint, ids_run, ids_run_fingerprint
 from go2kin_core.pipeline.pose2d_stage import _pose2d_run, _pose2d_run_fingerprint, pose2d_run, pose2d_run_fingerprint
+from go2kin_core.pipeline.pose3d_stage import pose3d_run, pose3d_run_fingerprint
 from go2kin_core.pipeline.runner import STAGES, Stage, _process_trial, _seed_run, new_run_id
 from tests.pipeline import fakes
 
@@ -94,6 +95,8 @@ POSE2D = Stage(name="pose2d", output_file="pose2d.h5", record_file="records/pose
 IDS = Stage(name="ids", output_file="ids.h5", record_file="records/ids.json", reads=("calibration", "sync"),
             fingerprint=functools.partial(_ids_run_fingerprint, find_facts=fakes.fake_find_facts),
             run=functools.partial(_ids_run, find_facts=fakes.fake_find_facts))
+POSE3D = Stage(name="pose3d", output_file="pose3d.h5", record_file="records/pose3d.json", reads=("calibration",),
+               fingerprint=pose3d_run_fingerprint, run=pose3d_run)
 FAKE_STAGE = Stage(name=FAKE, output_file=FAKE_OUTPUT, record_file=FAKE_RECORD, reads=("calibration",),
                    fingerprint=fake_fingerprint, run=fake_run)
 FAILING_FAKE_STAGE = dataclasses.replace(FAKE_STAGE, run=functools.partial(fake_run, fail=True))
@@ -169,14 +172,17 @@ def test_new_run_id_format():
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}", new_run_id())
 
 
-def test_real_stage_list_is_pose2d_then_ids_and_matches_the_test_entries():
-    assert [s.name for s in STAGES] == ["pose2d", "ids"]
+def test_real_stage_list_is_pose2d_ids_pose3d_and_matches_the_test_entries():
+    assert [s.name for s in STAGES] == ["pose2d", "ids", "pose3d"]
     real = STAGES[0]
     assert real.run is pose2d_run and real.fingerprint is pose2d_run_fingerprint and real.reads == ()
     assert (real.output_file, real.record_file) == (POSE2D.output_file, POSE2D.record_file)
     ids = STAGES[1]
     assert ids.run is ids_run and ids.fingerprint is ids_run_fingerprint and ids.reads == ("calibration", "sync")
     assert (ids.output_file, ids.record_file) == (IDS.output_file, IDS.record_file) == ("ids.h5", "records/ids.json")
+    pose3d = STAGES[2]
+    assert pose3d == POSE3D and pose3d.reads == ("calibration",)
+    assert (pose3d.output_file, pose3d.record_file) == ("pose3d.h5", "records/pose3d.json")
 
 
 # --- process_trial ----------------------------------------------------------------------------------
@@ -471,9 +477,9 @@ def test_seed_refuses_a_non_empty_new_run(trial):
     assert [p.name for p in new_run.iterdir()] == ["notes.txt"]
 
 
-# --- the two real stages: pose2d (fake models) then ids ----------------------------------------------
+# --- the three real stages: pose2d (fake models), ids, pose3d -----------------------------------------
 
-REAL_STAGES = (POSE2D, IDS)
+REAL_STAGES = (POSE2D, IDS, POSE3D)
 
 
 @pytest.fixture
@@ -491,42 +497,62 @@ def call_real(trial, **arguments):
     return call(trial, stages=REAL_STAGES, **dict(dict(sync=trial.sync), **arguments))
 
 
-def test_real_stages_first_call_runs_both_then_a_second_skips_both(two_cameras):
+def test_real_stages_first_call_runs_all_then_a_second_skips_all(two_cameras):
     result = call_real(two_cameras)
-    assert outcomes(result) == {"pose2d": ("ran", "no output file"), "ids": ("ran", "an earlier stage ran")}
+    assert outcomes(result) == {"pose2d": ("ran", "no output file"), "ids": ("ran", "an earlier stage ran"),
+                                "pose3d": ("ran", "an earlier stage ran")}
     assert sorted(snapshot(two_cameras.run)) == ["ids.h5", "inputs/calibration.json", "inputs/sync.json",
-                                                 "pose2d.h5", "records/ids.json", "records/pose2d.json"]
-    record = read_run_record(two_cameras.run / "records" / "ids.json")
-    assert record == result["ids"]["record"] and record.status == "completed"
-    assert record.inputs["calibration"]["sha256"] == sha256_file(two_cameras.calibration)
+                                                 "pose2d.h5", "pose3d.h5", "records/ids.json", "records/pose2d.json",
+                                                 "records/pose3d.json"]
+    for stage in ("ids", "pose3d"):
+        record = read_run_record(two_cameras.run / "records" / f"{stage}.json")
+        assert record == result[stage]["record"] and record.status == "completed"
+        assert record.inputs["calibration"]["sha256"] == sha256_file(two_cameras.calibration)
     before = snapshot(two_cameras.run)
-    assert outcomes(call_real(two_cameras)) == {"pose2d": ("skipped", None), "ids": ("skipped", None)}
+    assert outcomes(call_real(two_cameras)) == {"pose2d": ("skipped", None), "ids": ("skipped", None),
+                                                "pose3d": ("skipped", None)}
     assert snapshot(two_cameras.run) == before
 
 
-def test_real_stages_changed_ids_parameter_reruns_ids_only(two_cameras):
+def test_real_stages_changed_ids_parameter_reruns_ids_and_pose3d(two_cameras):
     call_real(two_cameras)
     pose2d_before = snapshot(two_cameras.run)["pose2d.h5"]
     result = call_real(two_cameras, config={"ids": {"track_memory_s": 2.0}})
-    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "fingerprint differs")}
+    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "fingerprint differs"),
+                                "pose3d": ("ran", "an earlier stage ran")}
     assert result["ids"]["record"].parameters["track_memory_s"] == {"value": 2.0, "source": "user"}
     assert snapshot(two_cameras.run)["pose2d.h5"] == pose2d_before
 
 
-def test_real_stages_stop_after_pose2d_without_calibration_then_ids_runs_alone(two_cameras):
+def test_real_stages_changed_pose3d_parameter_reruns_pose3d_only(two_cameras):
+    call_real(two_cameras)
+    before = snapshot(two_cameras.run)
+    result = call_real(two_cameras, config={"pose3d": {"min_cameras": 2}})
+    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("skipped", None),
+                                "pose3d": ("ran", "fingerprint differs")}
+    assert result["pose3d"]["record"].parameters["min_cameras"] == {"value": 2, "source": "user"}
+    after = snapshot(two_cameras.run)
+    for name in ("pose2d.h5", "ids.h5", "records/pose2d.json", "records/ids.json"):
+        assert after[name] == before[name]
+
+
+def test_real_stages_stop_after_pose2d_without_calibration_then_ids_and_pose3d_run(two_cameras):
     result = call_real(two_cameras, calibration=None, sync=None, stop_after="pose2d")
-    assert outcomes(result) == {"pose2d": ("ran", "no output file"), "ids": ("not run", None)}
+    assert outcomes(result) == {"pose2d": ("ran", "no output file"), "ids": ("not run", None),
+                                "pose3d": ("not run", None)}
     assert not (two_cameras.run / "inputs").exists()
     result = call_real(two_cameras)
-    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "no output file")}
+    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "no output file"),
+                                "pose3d": ("ran", "an earlier stage ran")}
 
 
-def test_real_stages_seed_then_recalibration_skips_pose2d_and_runs_ids(two_cameras):
+def test_real_stages_seed_then_recalibration_skips_pose2d_and_runs_ids_and_pose3d(two_cameras):
     call_real(two_cameras)
     new_run = two_cameras.tmp / "seeded"
-    assert _seed_run(new_run, two_cameras.run, stages=REAL_STAGES) == ["pose2d", "ids"]
+    assert _seed_run(new_run, two_cameras.run, stages=REAL_STAGES) == ["pose2d", "ids", "pose3d"]
     recalibrated = make_calibration(two_cameras.tmp / "trial" / "calibration_new.json", cameras=("cam01", "cam02"),
                                     translation=1.0)
     result = call_real(two_cameras, output_dir=new_run, calibration=recalibrated)
-    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "fingerprint differs")}
+    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("ran", "fingerprint differs"),
+                                "pose3d": ("ran", "an earlier stage ran")}
     assert result["pose2d"]["record"].run_id == "run" and result["ids"]["record"].run_id == "seeded"

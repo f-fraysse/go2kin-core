@@ -505,3 +505,35 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   }
 }
 ```
+
+### pose3d (triangulation)
+
+Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
+
+| Block | Content |
+| --- | --- |
+| `inputs` | `pose2d`: `{file: "pose2d.h5", sha256}`; `ids`: `{file: "ids.h5", sha256}`; `calibration`: `{file, sha256}` of the run's frozen `inputs/calibration.json`. A failed record lists only the files hashed before the failure. pose3d reads no sync: the common timeline is the one in `ids.h5`. |
+| `outputs` | `pose3d`: `{file: "pose3d.h5", sha256}` |
+| `parameters` | `residual_threshold_m` (metres), `min_cameras` (cameras). Defaults and reasons: `docs/parameters.md`. |
+| `fixed` | `keypoint_score` (`FIXED["pose3d"]`); `undistort_max_iterations`, `undistort_tolerance_px`, `round_trip_tolerance_px` (the constants of `methods/camera.py`). Each `{value, source}` (`docs/parameters.md`). |
+| `models` | `{}`. The pose model is covered by the hash of `pose2d.h5`. |
+| `software` | `go2kin_core`, `git_commit`, `git_dirty`, `python`, `numpy`, `h5py`, `opencv` (module versions) |
+| `execution` | `{}`: the stage runs on the CPU, in the calling process; `device` and `workers` are not used. |
+| `qa` | see below |
+
+`qa`, every count over the points (frame, person, keypoint) of the file (`pose3d.md`):
+
+| Field | Meaning |
+| --- | --- |
+| `n_frames`, `fps`, `n_persons`, `n_keypoints` | F, P and K of the file, and the common frame rate (Hz) |
+| `points` | `person_seen`: points where the person is seen in `ids.h5` (any camera); `solved`; `missing_fewer_than_2_available`: points of a person seen with fewer than 2 cameras available; `missing_no_set_passed`: points with 2 or more cameras available and no set of cameras that passed. The last three add up to `person_seen`. |
+| `solved_by_cameras_used` | `"2"` to `"<C>"` → solved points by number of cameras used |
+| `solved_from_fewer_than_available` | solved points with at least one available camera left out |
+| `cameras_left_out` | camera ID → solved points where that camera was available and not used (state 1) |
+| `residual_m` | `median` and `p95` of `residual` over the cameras used (state 2), metres; `null` if none |
+| `residual_left_out_m` | the same over the cameras left out of solved points (state 1), metres; `null` if none |
+| `points_not_undistorted` | keypoints of the persons' detections that `undistort_points` returned as NaN (the round trip failed); they are not used |
+
+**Fingerprint:** the SHA-256 of `pose2d.h5`, of `ids.h5` and of the calibration; the parameter values; the `fixed` values (without their sources, so the undistortion constants are in); `spec_version`; no model hashes; and the version of `opencv` (undistortion) (`FINGERPRINT_LIBRARIES`). A recalibration therefore reruns ids and pose3d but not pose2d.
+
+**Warnings:** one line when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).

@@ -189,10 +189,19 @@ def fixed_values(association_keypoints, facts_source):
     """
     fixed = {name: dict(entry) for name, entry in FIXED[STAGE].items()}
     fixed["association_keypoints"] = {"value": list(association_keypoints), "source": facts_source}
-    for name, constant in UNDISTORTION_CONSTANTS.items():
-        fixed[name] = {"value": getattr(camera, constant),
-                       "source": f"methods/camera.py {constant} (session 4a; docs/parameters.md)"}
+    fixed.update(undistortion_fixed_values())
     return fixed
+
+
+def undistortion_fixed_values():
+    """The record's `fixed` entries of the undistortion constants of methods/camera.py (UNDISTORTION_CONSTANTS).
+
+    Shared by the stages that undistort keypoints (ids, pose3d).
+    returns : record name -> {"value", "source"}, in the order of UNDISTORTION_CONSTANTS
+    """
+    return {name: {"value": getattr(camera, constant),
+                   "source": f"methods/camera.py {constant} (session 4a; docs/parameters.md)"}
+            for name, constant in UNDISTORTION_CONSTANTS.items()}
 
 
 def library_versions():

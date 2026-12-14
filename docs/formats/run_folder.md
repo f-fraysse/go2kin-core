@@ -22,9 +22,11 @@ The core knows nothing above this folder. Where run folders live, which run is c
 │   └── sync.json                  frozen copy of the file passed in (when one is passed)
 ├── pose2d.h5                      one output file per stage
 ├── ids.h5
+├── pose3d.h5
 └── records/
     ├── pose2d.json                one run record per stage
-    └── ids.json
+    ├── ids.json
+    └── pose3d.json
 ```
 
 | File | Written by | Format |
@@ -35,8 +37,10 @@ The core knows nothing above this folder. Where run folders live, which run is c
 | `records/pose2d.json` | the pose2d stage, also when it fails | `run_record.md` |
 | `ids.h5` | the ids stage (association and tracking); reads `pose2d.h5`, `records/pose2d.json` (the pose model's identity), `inputs/calibration.json` and `inputs/sync.json` | `ids.md` |
 | `records/ids.json` | the ids stage, also when it fails | `run_record.md` |
+| `pose3d.h5` | the pose3d stage (triangulation); reads `pose2d.h5`, `ids.h5` and `inputs/calibration.json` | `pose3d.md` |
+| `records/pose3d.json` | the pose3d stage, also when it fails | `run_record.md` |
 
-Today the pipeline has two stages, in this order: pose2d, then ids. Each later stage adds its output file and its record.
+Today the pipeline has three stages, in this order: pose2d, ids, then pose3d. Each later stage adds its output file and its record.
 
 ## Rules
 
@@ -88,7 +92,7 @@ If a stage fails, it writes its record with status `failed` and no output file, 
 
 `seed_run(new_run, from_run)` starts a new run folder (one that does not exist or is empty) from an earlier run. For each stage in pipeline order, while the stage's record in `from_run` is `completed` and its output file's SHA-256 matches the record, it copies the output file and the record, byte for byte. It stops at the first stage that is missing, failed or altered.
 
-`inputs/` is not copied: the new run freezes whatever files `process_trial` is then given. That is the point after a recalibration: seed, then call `process_trial` on the new folder with the new calibration; the stages whose fingerprint does not cover the calibration (pose2d) are skipped, the rest (ids, which reads the calibration) run. The new run does not depend on the old one, which can be deleted.
+`inputs/` is not copied: the new run freezes whatever files `process_trial` is then given. That is the point after a recalibration: seed, then call `process_trial` on the new folder with the new calibration; the stages whose fingerprint does not cover the calibration (pose2d) are skipped, the rest (ids and pose3d, which read the calibration) run. The new run does not depend on the old one, which can be deleted.
 
 **A seeded stage is recognised by its record's `run_id`.** A copied record keeps the `run_id` of the run that computed the stage, so in a seeded run it differs from the folder's name. No other field marks it.
 
