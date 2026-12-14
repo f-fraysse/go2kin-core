@@ -17,12 +17,12 @@ The file is not the record of a run: each stage's run record holds the values it
  
 ## Layout
  
-One override:
+One override (run the detector on every frame; the default is 4):
  
 ```json
 {
   "pose2d": {
-    "detection_interval": 4
+    "detection_interval": 1
   }
 }
 ```
@@ -56,7 +56,7 @@ Python, with go2kin-core: the parameters every stage would use, each with its so
 from go2kin_core.pipeline.config import load_config, validate_config
  
 parameters = validate_config(load_config(r"D:\data\P01\config.json"))   # absolute path
-parameters["pose2d"]["detection_interval"]    # {"value": 4, "source": "user"}
+parameters["pose2d"]["detection_interval"]    # {"value": 1, "source": "user"}
 parameters["pose2d"]["pose_model"]["source"]  # "default"
 ```
  

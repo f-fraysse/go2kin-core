@@ -65,7 +65,7 @@ Datasets are chunked along frames and gzip-compressed, so the NaN padding costs 
 
 **Empty frames.** A frame with no detection has `n_detections[f] = 0` and every slot empty (NaN, `bbox_source` = -1). Every frame of the video has an entry.
 
-**Detection interval.** The detector runs every `detection_interval` frames (run record; default 1 = every frame). On the frames in between, the box of each pose is rebuilt from that pose's keypoints in the previous frame (`methods/boxes.py`, `propagated_boxes`):
+**Detection interval.** The detector runs every `detection_interval` frames (run record; default 4: the detector runs on frames 0, 4, 8, …; 1 = every frame). On the frames in between, the box of each pose is rebuilt from that pose's keypoints in the previous frame (`methods/boxes.py`, `propagated_boxes`):
 
 1. keep the keypoints scoring at least `box_keypoint_score` (0.3);
 2. take the smallest and largest x and y of those keypoints;
@@ -73,7 +73,7 @@ Datasets are chunked along frames and gzip-compressed, so the NaN padding costs 
 4. clip it to the image, [0, W] × [0, H];
 5. if no keypoint was kept, or the clipped box has no width or no height (which includes a box wholly outside the image), the pose has no box: it gets no pose on this frame and is not carried forward until the next detector frame.
 
-The rebuilt boxes have `bbox_source` = 0. They fill the slots in the previous frame's order; a pose with no box leaves no slot, and the poses after it move up. The record's `qa` counts these poses per camera (`poses_without_box`). A person who enters between two detection frames appears only from the next detection frame.
+The rebuilt boxes have `bbox_source` = 0. They fill the slots in the previous frame's order; a pose with no box leaves no slot, and the poses after it move up. The record's `qa` counts these poses per camera (`poses_without_box`). A person who enters between two detection frames appears only from the next detection frame (at the default interval 4, up to 3 frames late).
 
 This rule is ours (session 6b). Until pose2d `spec_version` 0.2 the box was rtmlib 0.0.16's `pose_to_bbox`: all K keypoints, whatever their score, enlarged 1.25×, not clipped. Low-scoring keypoints that the pose model placed outside the image then made the box grow far beyond the image, frame after frame, at the image edge. At `detection_interval` 1 no box is rebuilt, and the rule never acts.
 

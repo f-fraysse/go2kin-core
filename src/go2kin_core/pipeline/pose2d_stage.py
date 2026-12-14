@@ -1,4 +1,5 @@
-"""The pose2d stage: person detection and 2D pose, every camera, every frame -> pose2d.h5 + records/pose2d.json.
+"""The pose2d stage: person detection (every detection_interval frames) and 2D pose (every frame), every camera
+-> pose2d.h5 + records/pose2d.json.
 
 Runs the models of Go2Kin v1: YOLOX-x HumanArt detector and RTMPose-x HALPE_26 through
 plain rtmlib 0.0.16 (the models of rtmlib's BodyWithFeet "performance" mode). Go2Kin
@@ -387,13 +388,13 @@ def _pose2d_run_fingerprint(videos, output_dir, config, video_hashes, resolve):
 
 
 def pose2d_run(videos, output_dir, config, device="cuda", workers=None, video_hashes=None):
-    """Run the pose2d stage: detection and 2D pose on every frame of every camera.
+    """Run the pose2d stage: 2D pose on every frame of every camera, the detector every detection_interval frames.
 
     videos       : dict camera ID -> absolute path of the video
     output_dir   : absolute path of the run folder, created if missing; its name is the record's run_id. The stage
                    writes pose2d.h5 and records/pose2d.json there, and refuses if either already exists; other
                    files in the folder are left alone
-    config       : dict with any of detection_interval (default 1), detector_model, pose_model
+    config       : dict with any of detection_interval (default 4), detector_model, pose_model
                    (model URLs, default the models v1 ran); None = all defaults
     device       : "cuda" (default; raises if CUDA is not active) or "cpu"; recorded, not fingerprinted
     workers      : number of worker processes, one camera each at a time; default one per video

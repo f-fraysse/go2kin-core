@@ -1,8 +1,8 @@
 """CPU smoke test of the pose2d stage with the real models, on the first frames of each camera of one trial.
 
 Loads both models through the stage's normal loader (rtmlib download_checkpoint, facts file
-found by SHA-256, session shape check) on the CPU, runs estimate_poses on the first
-N frames of every camera, masks low-score keypoints, writes pose2d.h5 with
+found by SHA-256, session shape check) on the CPU, runs estimate_poses at the default
+detection_interval on the first N frames of every camera, masks low-score keypoints, writes pose2d.h5 with
 write_pose2d to a temporary folder, reads it back with read_pose2d, and prints per
 camera the detections per frame and the mean keypoint score. pose2d_run's orchestration
 (workers, run record) is covered by the unit tests; this checks only that the real

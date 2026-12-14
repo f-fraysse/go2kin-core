@@ -122,6 +122,8 @@ def test_pose2d_parameters_defaults_and_user_values():
     p = pose2d_parameters({"detection_interval": 4})
     assert p["detection_interval"] == {"value": 4, "source": "user"}
     assert p["pose_model"]["source"] == "default"
+    assert pose2d_parameters({})["detection_interval"] == {"value": 4, "source": "default"}
+    assert pose2d_parameters(None)["detection_interval"] == {"value": 4, "source": "default"}
 
 
 @pytest.mark.parametrize("config, match", [
@@ -180,9 +182,14 @@ def test_pose2d_fingerprint_value_pinned():
     # 012a58c2496eeb30e1cc3 (2026-12-08, when the fixed values entered the fingerprint), and before that
     # sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54 (session-3a code, commit 1e19fb8).
     # Moving defaults or fixed values between files must not change it.
+    # 2026-12-14 (session 6c): default detection_interval 1 -> 4; the value at explicit interval 1 is unchanged, so
+    # runs made at interval 1 stay current, and the defaults now give the value at interval 4.
+    one = pose2d_parameters({"detection_interval": 1})
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, one, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
+            == "sha256:5960ce492d6f05f0a6812902a15d28452ad369eb3f43cd3c8cd66c01478166ac")
     p = pose2d_parameters({})
     assert (pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
-            == "sha256:5960ce492d6f05f0a6812902a15d28452ad369eb3f43cd3c8cd66c01478166ac")
+            == "sha256:3b9f926b3f16907a7dde36acefebecd1d42f3bffc5dbd3e5c88e119214ff7bda")
 
 
 def test_pose2d_fingerprint_follows_detection_interval():

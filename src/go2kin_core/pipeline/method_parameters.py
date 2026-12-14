@@ -15,8 +15,15 @@ FIXED    : section (stage) name -> name -> {"value", "source"}, as written to th
 
 DEFAULTS = {
     "pose2d": {
-        # Frames; detector run on every frame, so no box is propagated: session 2 spec and pose2d format page.
-        "detection_interval": 1,
+        # Frames; the detector runs on frames 0, 4, 8, ...; on the frames in between, each pose's box is rebuilt from
+        # its keypoints in the previous frame (our rule, session 6b; at 1 no box is rebuilt). 4 is the value Go2Kin v1
+        # ran (session 5c). Ours, empirical: sessions 6a and 6b, against interval 1 on the five regression trials
+        # (2 to 4 cameras, 50 and 100 fps): every main subject's track matches one to one and no group mixes two
+        # persons; the 3D points differ by 4.7 mm (median) and 22.5 mm (95th percentile), inside the triangulation
+        # residual (median 13 to 16 mm); pose2d runs 2.3 to 3.2 times faster (RTX 4060) and 2.2 times faster
+        # (RTX 5070). Cost: a person who enters between two detector frames is seen up to 3 frames late (60 ms at
+        # 50 fps). Francois, 14 Dec 2026.
+        "detection_interval": 4,
         # The detector and pose model v1 ran: rtmlib 0.0.16 tools/solution/body_with_feet.py:57 and :60.
         "detector_model": ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
                            "yolox_x_8xb8-300e_humanart-a39d44ed.zip"),

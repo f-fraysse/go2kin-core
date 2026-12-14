@@ -31,7 +31,7 @@ Uninstall both first: the two packages write the same `onnxruntime/` folder, so 
         calibration=trial + r"\calibration.json",
         sync=trial + r"\sync.json",
         output_dir=trial + r"\runs\2026-12-09T14-05-12",    # the run folder; its name is the run ID
-        config={"pose2d": {"detection_interval": 4}},          # or the path of a config.json, or None
+        config={"pose2d": {"detection_interval": 1}},          # detector on every frame (default 4); or a config.json path, or None
     )
     results["pose2d"]["outcome"]                               # "ran" or "skipped"
 
