@@ -331,19 +331,19 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
 
 **Warnings:** one line when `same_camera_conflicts` is above 0, one when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
 
-**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (12 Dec 2026, home machine), complete.
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (14 Dec 2026, home machine, spec_version 0.4), complete.
 
 ```json
 {
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "ids",
-  "spec_version": "0.3",
+  "spec_version": "0.4",
   "run_id": "pose2d_interval1",
   "status": "completed",
-  "started_at": "2026-12-12T11:59:37+10:30",
-  "finished_at": "2026-12-12T11:59:40+10:30",
-  "duration_s": 3.079587,
+  "started_at": "2026-12-14T18:08:35+10:30",
+  "finished_at": "2026-12-14T18:08:38+10:30",
+  "duration_s": 3.186512,
   "inputs": {
     "pose2d": {
       "file": "pose2d.h5",
@@ -361,7 +361,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "outputs": {
     "ids": {
       "file": "ids.h5",
-      "sha256": "9a83c37d2b1f12cb752c62ca14d85971e467eda9b567ec1f277b80aa3b98a0ef"
+      "sha256": "11b3c629efe81b2c037d14e84a1ad88894349caf6f024c6d5d037858c4978811"
     }
   },
   "parameters": {
@@ -436,7 +436,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "f69e9926eb3666c77a891d16a5e3db9059178119",
+    "git_commit": "b724f796951a4f2fe8f4fee7b3d1c5bc9c3934c3",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -445,7 +445,7 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
     "opencv": "4.11.0"
   },
   "execution": {},
-  "fingerprint": "sha256:98f944080317c43ff616f121218e6cffa788e0987efc4422992dc07c74458c53",
+  "fingerprint": "sha256:09c9d579b3981c9cc59ac79b7d7ec98b54432d0252d053945c15cf13a613a963",
   "warnings": [
     "1 keypoint(s) could not be undistorted (the round trip failed) and were left out"
   ],
@@ -476,20 +476,20 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
         "frames_seen": 802
       }
     ],
-    "mean_cameras_per_person": 3.437316068275456,
+    "mean_cameras_per_person": 3.4379046497939965,
     "unassigned_detections": {
-      "cam01": 6,
+      "cam01": 5,
       "cam02": 0,
       "cam03": 81,
       "cam04": 2
     },
     "pair_cost_rad": {
-      "median": 0.0017388040432706475,
-      "p95": 0.0029266894329339267
+      "median": 0.001665705000050366,
+      "p95": 0.0026587296510115262
     },
     "pair_cost_px": {
-      "median": 3.4397683603066693,
-      "p95": 5.789688464787532,
+      "median": 3.295161049890681,
+      "p95": 5.2596002220907785,
       "focal_length_px": 1978.2380732428883
     },
     "pair_threshold_px": 15.034609356645952,
@@ -538,7 +538,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
 
 **Warnings:** one line when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
 
-**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (14 Dec 2026, home machine), complete.
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (14 Dec 2026, home machine, after the ids rerun of session 4k), complete.
 
 ```json
 {
@@ -548,9 +548,9 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "spec_version": "0.1",
   "run_id": "pose2d_interval1",
   "status": "completed",
-  "started_at": "2026-12-14T15:11:45+10:30",
-  "finished_at": "2026-12-14T15:11:45+10:30",
-  "duration_s": 0.534406,
+  "started_at": "2026-12-14T18:08:38+10:30",
+  "finished_at": "2026-12-14T18:08:39+10:30",
+  "duration_s": 0.534093,
   "inputs": {
     "pose2d": {
       "file": "pose2d.h5",
@@ -558,7 +558,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
     },
     "ids": {
       "file": "ids.h5",
-      "sha256": "9a83c37d2b1f12cb752c62ca14d85971e467eda9b567ec1f277b80aa3b98a0ef"
+      "sha256": "11b3c629efe81b2c037d14e84a1ad88894349caf6f024c6d5d037858c4978811"
     },
     "calibration": {
       "file": "calibration.json",
@@ -568,7 +568,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "outputs": {
     "pose3d": {
       "file": "pose3d.h5",
-      "sha256": "89e431dc910d86176ffd4e48f21fca453a74385b18d7d80ed509dc8b2a7acd7c"
+      "sha256": "e0ddefc30f2b74c2d4e213ae81402c7e22d6e7029abd5213a961e8fee5531d85"
     }
   },
   "parameters": {
@@ -602,7 +602,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "76e178a875ca0ee023df0b78a3872a4549d426dc",
+    "git_commit": "b724f796951a4f2fe8f4fee7b3d1c5bc9c3934c3",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -610,7 +610,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
     "opencv": "4.11.0"
   },
   "execution": {},
-  "fingerprint": "sha256:ecd4afb10fdad58c0f216cf8e662055a4a18b3778d5d1201c7c05b4430239e6a",
+  "fingerprint": "sha256:976c324d8c7d5b64766e66f20aa4170eb43e8b8e150b03ab5fcc3e6213a1d318",
   "warnings": [
     "1 keypoint(s) of the persons' detections could not be undistorted (the round trip failed) and were not used"
   ],
@@ -621,13 +621,13 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
     "n_keypoints": 26,
     "points": {
       "person_seen": 44174,
-      "solved": 43669,
+      "solved": 43665,
       "missing_fewer_than_2_available": 366,
-      "missing_no_set_passed": 139
+      "missing_no_set_passed": 143
     },
     "solved_by_cameras_used": {
-      "2": 10580,
-      "3": 3004,
+      "2": 10562,
+      "3": 3018,
       "4": 30085
     },
     "solved_from_fewer_than_available": 164,
@@ -638,8 +638,8 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
       "cam04": 39
     },
     "residual_m": {
-      "median": 0.01628315169364214,
-      "p95": 0.058764401637017606
+      "median": 0.016286187805235386,
+      "p95": 0.05877005476504564
     },
     "residual_left_out_m": {
       "median": 0.4283752143383026,
