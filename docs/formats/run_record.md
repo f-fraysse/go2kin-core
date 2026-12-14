@@ -110,19 +110,19 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
  
 **A failed pose2d run:** if one or more cameras fail, `warnings` holds one line per failed camera (`"cam02: <error type>: <message>"`); any other failure gives one line (`"<error type>: <message>"`).
  
-**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (8 Dec 2026, lab machine). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`.
- 
+**Example:** the record of the regression run `pose2d_interval1_home` of trial `walk_multiperson_001` (14 Dec 2026, home machine, `spec_version` 0.2, detection interval 1). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. The `ids` and `pose3d` examples below come from the run `pose2d_interval1` (lab `pose2d.h5`, 8 Dec 2026).
+
 ```json
 {
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "pose2d",
-  "spec_version": "0.1",
-  "run_id": "pose2d_interval1",
+  "spec_version": "0.2",
+  "run_id": "pose2d_interval1_home",
   "status": "completed",
-  "started_at": "2026-12-08T16:05:31+10:30",
-  "finished_at": "2026-12-08T16:09:49+10:30",
-  "duration_s": 258.062214,
+  "started_at": "2026-12-14T21:20:24+10:30",
+  "finished_at": "2026-12-14T21:23:36+10:30",
+  "duration_s": 192.550665,
   "inputs": {
     "videos": {
       "cam01": {
@@ -146,7 +146,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   "outputs": {
     "pose2d": {
       "file": "pose2d.h5",
-      "sha256": "8644377de822e104a8f5e7a14fb3ebeff03efe0f1851d33a802fff3b9bb40441"
+      "sha256": "f0321cdd37640b497aa6379e9d560c72140dd763bef7f86fc5394b707ff8e9bc"
     }
   },
   "parameters": {
@@ -166,7 +166,11 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   "fixed": {
     "box_expansion": {
       "value": 1.25,
-      "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked"
+      "source": "the value of rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked; used in our rule for boxes rebuilt between detector frames (session 6b)"
+    },
+    "box_keypoint_score": {
+      "value": 0.3,
+      "source": "ours, empirical: the value pose3d uses as its keypoint gate (FIXED[\"pose3d\"][\"keypoint_score\"]), set separately so that the two stages stay independent; session 6b, P01_test_new_sync cam01 (the subject cut by the image edge), detection interval 4: 41 of the subject's detections more than 100 px from interval 1's with the previous rule (all keypoints, not clipped), 5 with this one"
     }
   },
   "models": {
@@ -207,7 +211,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   },
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "b2d1fe979a7382af58eea6b8f43699bbaf23654d",
+    "git_commit": "e80bafe3661ce94968c8618acfe02d250477c79f",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -226,8 +230,8 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
   },
   "execution": {
     "device": "cuda",
-    "gpu": "NVIDIA GeForce RTX 4060",
-    "driver": "581.95",
+    "gpu": "NVIDIA GeForce RTX 5070",
+    "driver": "610.88",
     "workers": 4,
     "start_method": "spawn",
     "providers": {
@@ -249,7 +253,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
       }
     }
   },
-  "fingerprint": "sha256:0635d04f3f3fd8400f9fe9309c01b02ba0270d01c7f50bdd3b9186a5c060f9b4",
+  "fingerprint": "sha256:b0751326b2c150297a9dccc31004dcf203bd091e310776345910f9360a087d7c",
   "warnings": [],
   "qa": {
     "cam01": {
@@ -257,36 +261,40 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
       "frames_with_detection": 897,
       "max_detections": 2,
       "propagated_boxes": 0,
+      "poses_without_box": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.8639340996742249,
-      "throughput_fps": 3.5205924472123007
+      "mean_keypoint_score": 0.8639864325523376,
+      "throughput_fps": 4.7947287541075685
     },
     "cam02": {
       "frames": 897,
       "frames_with_detection": 897,
       "max_detections": 3,
       "propagated_boxes": 0,
+      "poses_without_box": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.8518319129943848,
-      "throughput_fps": 3.5132258762286783
+      "mean_keypoint_score": 0.851908802986145,
+      "throughput_fps": 4.762706981074007
     },
     "cam03": {
       "frames": 897,
       "frames_with_detection": 897,
       "max_detections": 3,
       "propagated_boxes": 0,
+      "poses_without_box": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.8320395946502686,
-      "throughput_fps": 3.51273856733743
+      "mean_keypoint_score": 0.8320695757865906,
+      "throughput_fps": 4.736827126013457
     },
     "cam04": {
       "frames": 897,
       "frames_with_detection": 897,
       "max_detections": 2,
       "propagated_boxes": 0,
+      "poses_without_box": 0,
       "keypoints_nan_low_score": 0,
-      "mean_keypoint_score": 0.8654277324676514,
-      "throughput_fps": 3.532370978436906
+      "mean_keypoint_score": 0.8654662370681763,
+      "throughput_fps": 4.797525095756164
     }
   }
 }
