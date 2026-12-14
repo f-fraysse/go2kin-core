@@ -28,11 +28,16 @@ DEFAULTS = {
         # session 4b, the 509 closest detection pairs of the five regression trials leave a gap from 0.033 to
         # 0.144; a blind labelling of 31 pairs by Francois agreed with the rule on 30.
         "duplicate_threshold": 0.1,
-        # Radians (small-angle: mean reprojection error of the shared association joints in both views, px, over
-        # the focal length, px); ours, empirical: 15 px at the 4K regression trials' median focal length
-        # (1978 px, 3840 x 2160), about 8.4 px at 1080p (f = 1103 px). Session 4b, in px: at 10, 15, 20 px,
-        # 2, 10, 37 frames of walk_001 had a wrong group. An angle, so it holds at any resolution, lens or zoom
-        # (decided 11 Dec 2026; value chosen by Francois, 11 Dec 2026). Pixels = value x focal length in px.
+        # Radians: the mean exact angle, at each camera, between the observed ray of a shared association joint and
+        # the direction to its two-view triangulation (session 4k, 14 Dec 2026; before, the normalised reprojection
+        # error, which overstates the angle away from the image centre). Ours, empirical: 15 px at the image centre
+        # at the 4K regression trials' median focal length (1978 px, 3840 x 2160), about 8.4 px at 1080p
+        # (f = 1103 px). Session 4b, in px: at 10, 15, 20 px, 2, 10, 37 frames of walk_001 had a wrong group
+        # (value chosen by Francois, 11 Dec 2026). Unchanged with the exact angle (Francois, 14 Dec 2026): the
+        # test is the same at the image centre and looser away from it; session 4k Part A found no pair lost,
+        # 191 gained and no group joining two persons on the five regression trials (known effect: in walk_001 the
+        # equipment stand, 14 m away, becomes a third track seen in 6 frames). A threshold in metres was tested in
+        # session 4j and not adopted: a correct pair's cost in metres grows with distance.
         "pair_threshold_rad": 0.0076,
         # Metres (mean 3D distance over shared association joints); ours, empirical: session 4c, the same person
         # moves at most 0.25 m between frames (50 and 100 fps), two people are never closer than 1.65 m, and any

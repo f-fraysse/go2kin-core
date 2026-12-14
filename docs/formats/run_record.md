@@ -318,8 +318,8 @@ Code: `pipeline/ids_stage.py`. Output: `ids.h5` (`ids.md`).
 | `mean_cameras_per_person` | mean number of cameras seeing a person, over the frames and persons seen; `null` if none |
 | `unassigned_detections` | camera ID → detections neither marked as duplicates nor in a person, after short tracks are removed |
 | `pair_cost_rad` | `median` and `p95` of `pair_cost` over the frames and persons seen (radians); `null` if none |
-| `pair_cost_px` | the same in pixels, times `focal_length_px`, the median focal length of the trial's cameras; for readers only, nothing is computed from it |
-| `pair_threshold_px` | `pair_threshold_rad` × `focal_length_px`; for readers only |
+| `pair_cost_px` | the same times `focal_length_px`, the median focal length of the trial's cameras: the pixels these angles span at the image centre; away from the centre the same angle spans more pixels. For readers only; nothing is computed from it |
+| `pair_threshold_px` | `pair_threshold_rad` × `focal_length_px`, pixels at the image centre; for readers only |
 | `joints_behind_camera` | joints left out of a pair's cost because they triangulate at or behind a camera, counted in the pairs chosen by the assignment: `associate_frame`'s `n_joints_behind`, summed over the frames |
 | `same_camera_conflicts` | groups holding two detections of one camera, counted once per camera and group, summed over the frames |
 | `largest_matched_distance_m` | largest distance at which a person was matched to its track (metres); `null` if none |
