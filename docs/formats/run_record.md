@@ -537,3 +537,115 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
 **Fingerprint:** the SHA-256 of `pose2d.h5`, of `ids.h5` and of the calibration; the parameter values; the `fixed` values (without their sources, so the undistortion constants are in); `spec_version`; no model hashes; and the version of `opencv` (undistortion) (`FINGERPRINT_LIBRARIES`). A recalibration therefore reruns ids and pose3d but not pose2d.
 
 **Warnings:** one line when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
+
+**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (14 Dec 2026, home machine), complete.
+
+```json
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.run_record",
+  "stage": "pose3d",
+  "spec_version": "0.1",
+  "run_id": "pose2d_interval1",
+  "status": "completed",
+  "started_at": "2026-12-14T15:11:45+10:30",
+  "finished_at": "2026-12-14T15:11:45+10:30",
+  "duration_s": 0.534406,
+  "inputs": {
+    "pose2d": {
+      "file": "pose2d.h5",
+      "sha256": "8644377de822e104a8f5e7a14fb3ebeff03efe0f1851d33a802fff3b9bb40441"
+    },
+    "ids": {
+      "file": "ids.h5",
+      "sha256": "9a83c37d2b1f12cb752c62ca14d85971e467eda9b567ec1f277b80aa3b98a0ef"
+    },
+    "calibration": {
+      "file": "calibration.json",
+      "sha256": "0e3609cd4ef7a4cb7f75d4b4d9e5f405af874c9b7d4eb9541203203553547cf0"
+    }
+  },
+  "outputs": {
+    "pose3d": {
+      "file": "pose3d.h5",
+      "sha256": "89e431dc910d86176ffd4e48f21fca453a74385b18d7d80ed509dc8b2a7acd7c"
+    }
+  },
+  "parameters": {
+    "residual_threshold_m": {
+      "value": 0.1,
+      "source": "default"
+    },
+    "min_cameras": {
+      "value": 3,
+      "source": "default"
+    }
+  },
+  "fixed": {
+    "keypoint_score": {
+      "value": 0.3,
+      "source": "Pose2Sim's default (likelihood_threshold_triangulation), the value Go2Kin v1 ran, and the value of sessions 5c and 5d"
+    },
+    "undistort_max_iterations": {
+      "value": 100,
+      "source": "methods/camera.py UNDISTORT_MAX_ITERATIONS (session 4a; docs/parameters.md)"
+    },
+    "undistort_tolerance_px": {
+      "value": 1e-12,
+      "source": "methods/camera.py UNDISTORT_TOLERANCE_PX (session 4a; docs/parameters.md)"
+    },
+    "round_trip_tolerance_px": {
+      "value": 0.01,
+      "source": "methods/camera.py ROUND_TRIP_TOLERANCE_PX (session 4a; docs/parameters.md)"
+    }
+  },
+  "models": {},
+  "software": {
+    "go2kin_core": "0.1.0.dev0",
+    "git_commit": "76e178a875ca0ee023df0b78a3872a4549d426dc",
+    "git_dirty": false,
+    "python": "3.11.18",
+    "numpy": "2.4.6",
+    "h5py": "3.16.0",
+    "opencv": "4.11.0"
+  },
+  "execution": {},
+  "fingerprint": "sha256:ecd4afb10fdad58c0f216cf8e662055a4a18b3778d5d1201c7c05b4430239e6a",
+  "warnings": [
+    "1 keypoint(s) of the persons' detections could not be undistorted (the round trip failed) and were not used"
+  ],
+  "qa": {
+    "n_frames": 897,
+    "fps": 50.0,
+    "n_persons": 2,
+    "n_keypoints": 26,
+    "points": {
+      "person_seen": 44174,
+      "solved": 43669,
+      "missing_fewer_than_2_available": 366,
+      "missing_no_set_passed": 139
+    },
+    "solved_by_cameras_used": {
+      "2": 10580,
+      "3": 3004,
+      "4": 30085
+    },
+    "solved_from_fewer_than_available": 164,
+    "cameras_left_out": {
+      "cam01": 16,
+      "cam02": 65,
+      "cam03": 44,
+      "cam04": 39
+    },
+    "residual_m": {
+      "median": 0.01628315169364214,
+      "p95": 0.058764401637017606
+    },
+    "residual_left_out_m": {
+      "median": 0.4283752143383026,
+      "p95": 0.7205994963645935
+    },
+    "points_not_undistorted": 1
+  }
+}
+```
