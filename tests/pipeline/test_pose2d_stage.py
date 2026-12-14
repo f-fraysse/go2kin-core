@@ -5,7 +5,7 @@ import pytest
 
 from go2kin_core.formats.pose2d_formats import read_pose2d
 from go2kin_core.formats.run_record import read_run_record
-from go2kin_core.methods.boxes import box_from_keypoints
+from go2kin_core.methods.boxes import propagated_boxes
 from go2kin_core.methods.pose2d_methods import estimate_poses
 from go2kin_core.pipeline import pose2d_stage
 from go2kin_core.pipeline.method_parameters import FIXED
@@ -20,15 +20,17 @@ from go2kin_core.pipeline.pose2d_stage import (
     pose2d_parameters,
 )
 from tests.pipeline import fakes
-from tests.pipeline.fakes import TWO_BOXES, Recorder, frames
+from tests.pipeline.fakes import RECORDER_IMAGE_SIZE, TWO_BOXES, Recorder, frames
 
 FIXED_POSE2D = FIXED["pose2d"]
 BOX_EXPANSION = FIXED_POSE2D["box_expansion"]["value"]
+BOX_KEYPOINT_SCORE = FIXED_POSE2D["box_keypoint_score"]["value"]
+RULE = (BOX_EXPANSION, BOX_KEYPOINT_SCORE, RECORDER_IMAGE_SIZE)     # the last three arguments of estimate_poses
 
 
 def test_pad_detections_bbox_source_and_n_detections():
     rec = Recorder({0: TWO_BOXES, 3: TWO_BOXES[:1]})
-    out = estimate_poses(frames(5), rec.detector, rec.pose, 3, BOX_EXPANSION)
+    out = estimate_poses(frames(5), rec.detector, rec.pose, 3, *RULE)
     a = pad_detections(out, fakes.K)
     np.testing.assert_array_equal(a["n_detections"], [2, 2, 2, 1, 1])
     np.testing.assert_array_equal(a["bbox_source"], [[1, 1], [0, 0], [0, 0], [1, -1], [0, -1]])
@@ -38,7 +40,7 @@ def test_pad_detections_bbox_source_and_n_detections():
 
 
 def test_pad_detections_no_detection_at_all():
-    out = estimate_poses(frames(3), Recorder({}).detector, None, 1, BOX_EXPANSION)
+    out = estimate_poses(frames(3), Recorder({}).detector, None, 1, *RULE)
     a = pad_detections(out, 26)
     assert a["keypoints"].shape == (3, 0, 26, 2)
     np.testing.assert_array_equal(a["n_detections"], [0, 0, 0])
@@ -152,12 +154,14 @@ def test_pose2d_fingerprint_follows_model_hashes():
 
 
 def test_pose2d_fingerprint_value_pinned():
-    # Value recomputed when the fixed values entered the fingerprint (2026-12-08; before:
-    # sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54, session-3a code, commit 1e19fb8).
+    # Value recomputed on 2026-12-14 (session 6b): the fixed value box_keypoint_score added and SPEC_VERSION 0.2, for
+    # the new rule for boxes rebuilt between detector frames. Before: sha256:3d1ff19f5a8a0465414e7da11412c1cfa17bd354316
+    # 012a58c2496eeb30e1cc3 (2026-12-08, when the fixed values entered the fingerprint), and before that
+    # sha256:b1e2518720df4cbbd11602613e4bfc3bb934e6b2c391f9e3844f7dd557574b54 (session-3a code, commit 1e19fb8).
     # Moving defaults or fixed values between files must not change it.
     p = pose2d_parameters({})
     assert (pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE)
-            == "sha256:3d1ff19f5a8a0465414e7da11412c1cfa17bd354316012a58c2496eeb30e1cc3")
+            == "sha256:5960ce492d6f05f0a6812902a15d28452ad369eb3f43cd3c8cd66c01478166ac")
 
 
 def test_pose2d_fingerprint_follows_detection_interval():
@@ -169,6 +173,13 @@ def test_pose2d_fingerprint_follows_detection_interval():
 def test_pose2d_fingerprint_follows_box_expansion():
     p = pose2d_parameters({})
     other = {**FIXED_POSE2D, "box_expansion": dict(FIXED_POSE2D["box_expansion"], value=1.5)}
+    assert (pose2d_fingerprint({"cam01": "a" * 64}, p, other, MODEL_HASHES, SOFTWARE)
+            != pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
+
+
+def test_pose2d_fingerprint_follows_box_keypoint_score():
+    p = pose2d_parameters({})
+    other = {**FIXED_POSE2D, "box_keypoint_score": dict(FIXED_POSE2D["box_keypoint_score"], value=0.5)}
     assert (pose2d_fingerprint({"cam01": "a" * 64}, p, other, MODEL_HASHES, SOFTWARE)
             != pose2d_fingerprint({"cam01": "a" * 64}, p, FIXED_POSE2D, MODEL_HASHES, SOFTWARE))
 
@@ -197,9 +208,11 @@ def test_pose2d_run_round_trip_with_fakes(tiny_video, tmp_path):
     assert np.all(np.isnan(cam.keypoints[0, :, fakes.LOW_SCORE_KEYPOINT]))
     assert np.all(cam.keypoint_scores[0, :, fakes.LOW_SCORE_KEYPOINT] == 0.0)
     assert np.all(np.isfinite(cam.keypoints[0, :, 0]))
-    # frame 1 propagated from frame 0's raw keypoints, including the invented low-score location
-    raw0, _ = fakes.fake_pose(None, cam.bboxes[0].astype(np.float64))
-    np.testing.assert_allclose(cam.bboxes[1], box_from_keypoints(raw0, BOX_EXPANSION), rtol=1e-6)
+    # frame 1 propagated from frame 0's raw keypoints and scores; the invented low-score location is left out
+    raw0, scores0 = fakes.fake_pose(None, cam.bboxes[0].astype(np.float64))
+    expected, has_box = propagated_boxes(raw0, scores0, BOX_KEYPOINT_SCORE, BOX_EXPANSION, cam.image_size)
+    assert has_box.all()
+    np.testing.assert_allclose(cam.bboxes[1], expected, rtol=1e-6)
 
     back = read_run_record(out_dir / "records" / "pose2d.json")
     assert back == record and back.status == "completed" and back.stage == "pose2d"
@@ -226,7 +239,9 @@ def test_pose2d_run_round_trip_with_fakes(tiny_video, tmp_path):
 
 
 def test_pose2d_run_record_parameters_and_fixed_pinned(tiny_video, tmp_path):
-    # Record content of the session-3a code (commit 1e19fb8): moving the defaults must not change it.
+    # Record content of the session-3a code (commit 1e19fb8): moving the defaults must not change it. The fixed block
+    # changed on 2026-12-14 (session 6b): box_keypoint_score added, box_expansion's source no longer says the rule
+    # is rtmlib's.
     videos = make_videos(tiny_video, tmp_path, n_frames=(3,))
     record = _pose2d_run(videos, tmp_path / "run", {"detection_interval": 4}, "cpu", 1, {"cam01": "f" * 64},
                          resolve=fakes.fake_resolve, build=fakes.fake_build)
@@ -241,7 +256,17 @@ def test_pose2d_run_record_parameters_and_fixed_pinned(tiny_video, tmp_path):
     assert record.fixed == {
         "box_expansion": {
             "value": 1.25,
-            "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
+            "source": "the value of rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); "
+                      "inherited, unchecked; used in our rule for boxes rebuilt between detector frames "
+                      "(session 6b)",
+        },
+        "box_keypoint_score": {
+            "value": 0.3,
+            "source": "ours, empirical: the value pose3d uses as its keypoint gate (FIXED[\"pose3d\"]"
+                      "[\"keypoint_score\"]), set separately so that the two stages stay independent; session 6b, "
+                      "P01_test_new_sync cam01 (the subject cut by the image edge), detection interval 4: 41 of the "
+                      "subject's detections more than 100 px from interval 1's with the previous rule (all "
+                      "keypoints, not clipped), 5 with this one",
         },
     }
 

@@ -67,11 +67,27 @@ DEFAULTS = {
 
 FIXED = {
     "pose2d": {
-        # Unitless; propagated box = keypoint box enlarged 1.25x about its centre:
-        # rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked.
+        # Unitless; a box rebuilt between detector frames is enlarged 1.25x about its centre (methods/boxes.py,
+        # propagated_boxes, our rule since session 6b). The value of rtmlib 0.0.16
+        # tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked.
         "box_expansion": {
             "value": 1.25,
-            "source": "rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); inherited, unchecked",
+            "source": "the value of rtmlib 0.0.16 tools/solution/pose_tracker.py:105 (pose_to_bbox default); "
+                      "inherited, unchecked; used in our rule for boxes rebuilt between detector frames "
+                      "(session 6b)",
+        },
+        # Pose model keypoint score; only keypoints scoring at least this build a box rebuilt between detector
+        # frames. Ours, empirical: the value pose3d uses as its keypoint gate (FIXED["pose3d"]["keypoint_score"]),
+        # set here separately so that the two stages stay independent. Session 6b, P01_test_new_sync cam01 (the
+        # subject cut by the image edge), detection interval 4: 41 of the subject's detections more than 100 px
+        # from interval 1's with the previous rule (all keypoints, not clipped), 5 with this one.
+        "box_keypoint_score": {
+            "value": 0.3,
+            "source": "ours, empirical: the value pose3d uses as its keypoint gate (FIXED[\"pose3d\"]"
+                      "[\"keypoint_score\"]), set separately so that the two stages stay independent; session 6b, "
+                      "P01_test_new_sync cam01 (the subject cut by the image edge), detection interval 4: 41 of the "
+                      "subject's detections more than 100 px from interval 1's with the previous rule (all "
+                      "keypoints, not clipped), 5 with this one",
         },
     },
     "ids": {

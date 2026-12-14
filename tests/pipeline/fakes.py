@@ -112,3 +112,6 @@ def frames(n):
 
 
 TWO_BOXES = [[10, 10, 50, 90], [100, 20, 140, 60]]
+# The image (W, H, pixels) the Recorder's boxes are drawn in: its frames are 4 x 4 stand-ins, read only for their
+# index, so estimate_poses is given this size for its box rule.
+RECORDER_IMAGE_SIZE = (200, 200)

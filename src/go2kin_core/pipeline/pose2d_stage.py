@@ -36,7 +36,10 @@ from go2kin_core.pipeline.method_parameters import DEFAULTS, FIXED
 from go2kin_core.pipeline.run_environment import command_output, distribution_version, git_state, now
 
 STAGE = "pose2d"
-SPEC_VERSION = "0.1"
+# 0.2 (session 6b, 14 Dec 2026): boxes rebuilt between detector frames follow our rule (keypoints scoring at least
+# box_keypoint_score, enlarged, clipped to the image; a pose with no box is dropped until the next detector frame).
+# 0.1: rtmlib 0.0.16's pose_to_bbox (all keypoints, not clipped). Outputs at detection_interval 1 do not change.
+SPEC_VERSION = "0.2"
 OUTPUT_FILE = "pose2d.h5"
 RECORD_FILE = "records/pose2d.json"
 
@@ -197,12 +200,14 @@ def _process_camera(video, detection_interval, models, n_keypoints, device, buil
     detector, detector_providers = build(*models["detector"], device)
     pose_model, pose_providers = build(*models["pose"], device)
     start = time.perf_counter()
+    image_size = (info["width"], info["height"])
     frames = estimate_poses(read_frames(video), detector, pose_model, detection_interval,
-                            FIXED[STAGE]["box_expansion"]["value"])
+                            FIXED[STAGE]["box_expansion"]["value"], FIXED[STAGE]["box_keypoint_score"]["value"],
+                            image_size)
     elapsed = time.perf_counter() - start
     return {
         "arrays": pad_detections(frames, n_keypoints),
-        "image_size": (info["width"], info["height"]),
+        "image_size": image_size,
         "fps": info["fps"],
         "elapsed_s": elapsed,
         "providers": {"detector": list(detector_providers), "pose": list(pose_providers)},

@@ -58,7 +58,8 @@ def main(argv=None):
         info = read_video_info(video)
         start = time.perf_counter()
         frames = estimate_poses(itertools.islice(read_frames(video), args.frames), detector, pose_model,
-                                defaults["detection_interval"], FIXED["pose2d"]["box_expansion"]["value"])
+                                defaults["detection_interval"], FIXED["pose2d"]["box_expansion"]["value"],
+                                FIXED["pose2d"]["box_keypoint_score"]["value"], (info["width"], info["height"]))
         elapsed = time.perf_counter() - start
         arrays = pad_detections(frames, len(names))
         arrays["keypoints"] = mask_low_score_keypoints(arrays["keypoints"], arrays["keypoint_scores"])
