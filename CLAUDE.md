@@ -67,6 +67,9 @@ Example of the wanted layer-1 style:
 - Cameras follow OpenCV conventions: x_cam = R @ X_world + t; rotation stored as a Rodrigues vector; distortion in OpenCV order (k1, k2, p1, p2, k3).
 - Sync: time in camera k's video = common time + offsets_s[k]; common time 0 = reference camera's first frame.
 - One camera model per calibration, applied by one shared function; no stage reimplements or skips it.
+- Trajectory: one triangulated keypoint of one person over the whole trial, gaps included. Fragment: a set of consecutive frames in which a trajectory has a value. A fragment is never called a run (a run is a pipeline run) or a track (a track is a person followed over time in ids).
+
+A new stage joins three places: runner.STAGES, config.SECTION_VALIDATORS, and DEFAULTS / FIXED in pipeline/method_parameters.py.
 
 ## Environment
 
