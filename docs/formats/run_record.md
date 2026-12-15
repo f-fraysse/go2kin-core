@@ -687,3 +687,101 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
 **Fingerprint:** the SHA-256 of `pose3d.h5`; the parameter values; the `fixed` values (without their sources); `spec_version`; no model hashes; and the version of `scipy` (the filter) (`FINGERPRINT_LIBRARIES`). A change upstream that changes `pose3d.h5` therefore reruns pose3d_filt; a changed `cutoff_hz` or `max_gap_s` reruns pose3d_filt only.
 
 **Warnings:** none of its own. A failed run adds the error (`"<error type>: <message>"`); a `cutoff_hz` at or above half the frame rate of `pose3d.h5` is such a failure, with the fingerprint and `inputs` filled.
+
+**Example:** the record of the regression run `pose2d_interval4_boxfix` of trial `walk_multiperson_001` (15 Dec 2026, home machine, session 7b), complete.
+
+```json
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.run_record",
+  "stage": "pose3d_filt",
+  "spec_version": "0.1",
+  "run_id": "pose2d_interval4_boxfix",
+  "status": "completed",
+  "started_at": "2026-12-15T17:28:33+10:30",
+  "finished_at": "2026-12-15T17:28:33+10:30",
+  "duration_s": 0.123116,
+  "inputs": {
+    "pose3d": {
+      "file": "pose3d.h5",
+      "sha256": "a2ccae4e95cc7c74c6223599da4a86dc9ed2f5963752e5c9bc7945e681a016d6"
+    }
+  },
+  "outputs": {
+    "pose3d_filt": {
+      "file": "pose3d_filt.h5",
+      "sha256": "98687d33b0e94d8d2ff1b134d4a731078be9d8aff4ed85e09a1d019619f62782"
+    }
+  },
+  "parameters": {
+    "cutoff_hz": {
+      "value": 12.0,
+      "source": "default"
+    },
+    "max_gap_s": {
+      "value": 0.2,
+      "source": "default"
+    }
+  },
+  "fixed": {
+    "filter_order": {
+      "value": 2,
+      "source": "as implemented in Pose2Sim and OpenCap (both call it order 4): a 2nd-order Butterworth low-pass run forward and backward"
+    },
+    "min_fragment_samples": {
+      "value": 10,
+      "source": "the shortest fragment scipy.signal.filtfilt accepts with its default padding for this filter (3 x (filter_order + 1) = 9 samples, and it needs more than that)"
+    }
+  },
+  "models": {},
+  "software": {
+    "go2kin_core": "0.1.0.dev0",
+    "git_commit": "d63cdd9f2e19421dea59d10f533535fa1ce0a8b5",
+    "git_dirty": false,
+    "python": "3.11.18",
+    "numpy": "2.4.6",
+    "h5py": "3.16.0",
+    "scipy": "1.17.1"
+  },
+  "execution": {},
+  "fingerprint": "sha256:12a91d5c7088adb3f9dc50d622fb3d5f92b71881cd1fe831348db69597cda355",
+  "warnings": [],
+  "qa": {
+    "n_frames": 897,
+    "fps": 50.0,
+    "n_persons": 2,
+    "n_keypoints": 26,
+    "max_gap_frames": 10,
+    "persons": [
+      {
+        "samples": {
+          "measured": 23304,
+          "interpolated": 18,
+          "dropped_in_short_fragments": 0
+        },
+        "fragments_dropped": 0,
+        "raw_minus_filtered_rms_m": {
+          "median": 0.00321960951173425,
+          "p95": 0.009462200005683728,
+          "max": 0.1100942794266255,
+          "max_frame": 639
+        }
+      },
+      {
+        "samples": {
+          "measured": 20610,
+          "interpolated": 301,
+          "dropped_in_short_fragments": 0
+        },
+        "fragments_dropped": 0,
+        "raw_minus_filtered_rms_m": {
+          "median": 0.006979015412943665,
+          "p95": 0.08140643215492271,
+          "max": 0.1909015792820705,
+          "max_frame": 870
+        }
+      }
+    ]
+  }
+}
+```
