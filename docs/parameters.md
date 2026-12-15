@@ -76,3 +76,13 @@ What 0.100 m is as an angle and in pixels, for a point at the image centre (comp
 | 3 m | 33.3 mrad | 36.8 | 65.9 |
 | 5 m | 20.0 mrad | 22.1 | 39.6 |
 | 8 m | 12.5 mrad | 13.8 | 24.7 |
+
+## pose3d_filt: gap fill and filter
+
+| Name | Kind | Value | Unit | Reason / source | Defined in | Changed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cutoff_hz` | parameter (default) | 12.0 | Hz, nominal single-pass cut-off of the Butterworth low-pass | A sensible default, not a measured optimum (Francois, 15 Dec 2026). The value OpenCap applies to 2D keypoints when it detects gait; Pose2Sim's default is 6. Not corrected for the second pass, as in both tools: the -3 dB point of the whole filter (forward and backward) is about 9.6 Hz at 100 fps. To be supported on public datasets against marker data. The stage refuses a value at or above half the frame rate. | `pipeline/method_parameters.py` `DEFAULTS["pose3d_filt"]["cutoff_hz"]` | 2026-12-15, created |
+| `max_gap_s` | parameter (default) | 0.2 | seconds | The longest gap filled by linear interpolation. OpenCap fills gaps shorter than 0.2 s; Pose2Sim's default of 20 frames is 0.2 s at 100 fps. In seconds so that it does not depend on the frame rate. In frames: floor(`max_gap_s` × fps), 10 at 50 fps and 20 at 100 fps; 0 fills nothing. | `pipeline/method_parameters.py` `DEFAULTS["pose3d_filt"]["max_gap_s"]` | 2026-12-15, created |
+| `filter_order` | fixed | 2 | order of the Butterworth filter, run forward and backward | As implemented in Pose2Sim and OpenCap (both call it order 4). | `pipeline/method_parameters.py` `FIXED["pose3d_filt"]["filter_order"]` | 2026-12-15, created |
+| `min_fragment_samples` | fixed | 10 | samples | The shortest fragment `scipy.signal.filtfilt` accepts with its default padding for this filter: the padding is 3 × (`filter_order` + 1) = 9 samples, and `filtfilt` needs more than that. Shorter fragments are set missing before the filter. A test ties the two fixed values (`test_pose3d_filt_stage.py`). | `pipeline/method_parameters.py` `FIXED["pose3d_filt"]["min_fragment_samples"]` | 2026-12-15, created |
+| `WHOLE_NUMBER_TOLERANCE` | fixed (numerical) | 1e-9 | unitless (frames) | Ours. A product `max_gap_s` × fps within this of a whole number counts as that number, so that 0.29 s at 100 fps (28.999999999999996 in float64) gives 29 frames, not 28. Far above the float64 round-off of such a product, far below any real fraction of a frame. Not in the run record: it changes no result for any `max_gap_s` given to fewer than 9 decimals. | `methods/pose3d_filt_methods.py` `WHOLE_NUMBER_TOLERANCE` | 2026-12-15, created |

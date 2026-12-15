@@ -70,6 +70,16 @@ DEFAULTS = {
         # Pose2Sim's min_cameras_for_triangulation is 2 and applies to every point.
         "min_cameras": 3,
     },
+    "pose3d_filt": {
+        # Hz, the nominal single-pass cut-off of the Butterworth low-pass. A sensible default, not a measured optimum
+        # (Francois, 15 Dec 2026). The value OpenCap applies to 2D keypoints when it detects gait; Pose2Sim's default
+        # is 6. Not corrected for the second pass, as in both tools: the -3 dB point of the whole filter is about
+        # 9.6 Hz at 100 fps. To be supported on public datasets against marker data.
+        "cutoff_hz": 12.0,
+        # Seconds, the longest gap filled by linear interpolation. OpenCap fills gaps shorter than 0.2 s; Pose2Sim's
+        # default of 20 frames is 0.2 s at 100 fps. In seconds so that it does not depend on the frame rate.
+        "max_gap_s": 0.2,
+    },
 }
 
 FIXED = {
@@ -130,6 +140,22 @@ FIXED = {
             "value": 0.3,
             "source": "Pose2Sim's default (likelihood_threshold_triangulation), the value Go2Kin v1 ran, and the "
                       "value of sessions 5c and 5d",
+        },
+    },
+    "pose3d_filt": {
+        # Order of the single-pass Butterworth filter, run forward and backward. As implemented in Pose2Sim and
+        # OpenCap (both call it order 4).
+        "filter_order": {
+            "value": 2,
+            "source": "as implemented in Pose2Sim and OpenCap (both call it order 4): a 2nd-order Butterworth "
+                      "low-pass run forward and backward",
+        },
+        # Samples; the shortest fragment filtfilt accepts with its default padding for this filter (padding
+        # 3 x (filter_order + 1) = 9 samples, and filtfilt needs more than that).
+        "min_fragment_samples": {
+            "value": 10,
+            "source": "the shortest fragment scipy.signal.filtfilt accepts with its default padding for this filter "
+                      "(3 x (filter_order + 1) = 9 samples, and it needs more than that)",
         },
     },
 }

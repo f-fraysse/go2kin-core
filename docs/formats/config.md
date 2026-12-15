@@ -10,7 +10,7 @@ The file is not the record of a run: each stage's run record holds the values it
  
 ## Conventions
  
-- **Sections are named by function**, like the stages in the code. The keys of a section are the parameters listed for that stage in `docs/parameters.md`, in the units given there.
+- **Sections are named by function**, like the stages in the code. The keys of a section are the parameters listed for that stage in `docs/parameters.md`, in the units given there. The sections are those of the four stages: `pose2d`, `ids`, `pose3d` and `pose3d_filt`.
 - **No header:** no `kind`, no `schema_version`. Unknown sections and unknown parameters are rejected instead, because a misspelt parameter would otherwise be ignored, and the run would use the default without warning.
 - **Execution settings are not here.** `device` and `workers` are call arguments: they describe the machine, not the method.
 - UTF-8, indented by 2 and written atomically when go2kin-core writes it.
