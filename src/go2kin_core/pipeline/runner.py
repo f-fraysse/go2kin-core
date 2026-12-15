@@ -7,7 +7,7 @@ A run folder holds everything one processing run read and wrote; its name is the
     seed_run(new_run, from_run)                                               start from an earlier run
     new_run_id()                                                              a run ID for now
 
-STAGES is the pipeline: one ordered list of Stage entries. A new stage needs only its entry.
+STAGES is the pipeline: one ordered list of Stage entries.
 """
 
 import logging
