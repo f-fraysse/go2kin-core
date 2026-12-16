@@ -110,7 +110,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
  
 **A failed pose2d run:** if one or more cameras fail, `warnings` holds one line per failed camera (`"cam02: <error type>: <message>"`); any other failure gives one line (`"<error type>: <message>"`).
  
-**Example:** the record of the regression run `pose2d_interval1_home` of trial `walk_multiperson_001` (14 Dec 2026, home machine, `spec_version` 0.2, detection interval 1). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. The `ids` and `pose3d` examples below come from the run `pose2d_interval1` (lab `pose2d.h5`, 8 Dec 2026).
+**Example:** the record of the regression run `pose2d_interval1_home` of trial `walk_multiperson_001` (14 Dec 2026, home machine, `spec_version` 0.2, detection interval 1). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. The `ids` example below comes from the run `pose2d_interval1` (lab `pose2d.h5`, 8 Dec 2026); the `pose3d` and `pose3d_filt` examples from the run `pose2d_interval4_boxfix` (17 Dec 2026).
 
 ```json
 {
@@ -546,7 +546,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
 
 **Warnings:** one line when `points_not_undistorted` is above 0. A failed run adds the error (`"<error type>: <message>"`).
 
-**Example:** the record of the regression run `pose2d_interval1` of trial `walk_multiperson_001` (14 Dec 2026, home machine, after the ids rerun of session 4k), complete.
+**Example:** the record of the regression run `pose2d_interval4_boxfix` of trial `walk_multiperson_001` (17 Dec 2026, home machine, session 7c, after the rename of `min_cameras` to `min_cameras_to_solve`), complete.
 
 ```json
 {
@@ -554,19 +554,19 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "kind": "go2kin.run_record",
   "stage": "pose3d",
   "spec_version": "0.1",
-  "run_id": "pose2d_interval1",
+  "run_id": "pose2d_interval4_boxfix",
   "status": "completed",
-  "started_at": "2026-12-14T18:08:38+10:30",
-  "finished_at": "2026-12-14T18:08:39+10:30",
-  "duration_s": 0.534093,
+  "started_at": "2026-12-17T10:19:58+10:30",
+  "finished_at": "2026-12-17T10:19:58+10:30",
+  "duration_s": 0.537495,
   "inputs": {
     "pose2d": {
       "file": "pose2d.h5",
-      "sha256": "8644377de822e104a8f5e7a14fb3ebeff03efe0f1851d33a802fff3b9bb40441"
+      "sha256": "c4e84988f9ff4bff66aaeaa9bb170798a2411df10c3c376d3f8aacadb4a6e60b"
     },
     "ids": {
       "file": "ids.h5",
-      "sha256": "11b3c629efe81b2c037d14e84a1ad88894349caf6f024c6d5d037858c4978811"
+      "sha256": "8a2175417eea8b7395ca97cebab91f930c28b2af941d81a4c9f27c03cd049a57"
     },
     "calibration": {
       "file": "calibration.json",
@@ -576,7 +576,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "outputs": {
     "pose3d": {
       "file": "pose3d.h5",
-      "sha256": "e0ddefc30f2b74c2d4e213ae81402c7e22d6e7029abd5213a961e8fee5531d85"
+      "sha256": "a2ccae4e95cc7c74c6223599da4a86dc9ed2f5963752e5c9bc7945e681a016d6"
     }
   },
   "parameters": {
@@ -610,7 +610,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "b724f796951a4f2fe8f4fee7b3d1c5bc9c3934c3",
+    "git_commit": "b31bef1a56defcad28ab6cf45670e4bfffdc16ea",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -618,42 +618,40 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
     "opencv": "4.11.0"
   },
   "execution": {},
-  "fingerprint": "sha256:976c324d8c7d5b64766e66f20aa4170eb43e8b8e150b03ab5fcc3e6213a1d318",
-  "warnings": [
-    "1 keypoint(s) of the persons' detections could not be undistorted (the round trip failed) and were not used"
-  ],
+  "fingerprint": "sha256:e4a6127b103d439c08c35363513f0e107b7a9e50d80f03407ed8070f0e4e1f82",
+  "warnings": [],
   "qa": {
     "n_frames": 897,
     "fps": 50.0,
     "n_persons": 2,
     "n_keypoints": 26,
     "points": {
-      "person_seen": 44174,
-      "solved": 43665,
-      "missing_fewer_than_2_available": 366,
-      "missing_no_set_passed": 143
+      "person_seen": 44148,
+      "solved": 43914,
+      "missing_fewer_than_2_available": 127,
+      "missing_no_set_passed": 107
     },
     "solved_by_cameras_used": {
-      "2": 10562,
-      "3": 3018,
-      "4": 30085
+      "2": 10852,
+      "3": 3279,
+      "4": 29783
     },
-    "solved_from_fewer_than_available": 164,
+    "solved_from_fewer_than_available": 271,
     "cameras_left_out": {
-      "cam01": 16,
-      "cam02": 65,
-      "cam03": 44,
-      "cam04": 39
+      "cam01": 30,
+      "cam02": 62,
+      "cam03": 85,
+      "cam04": 94
     },
     "residual_m": {
-      "median": 0.016286187805235386,
-      "p95": 0.05877005476504564
+      "median": 0.016513081267476082,
+      "p95": 0.05879400745034214
     },
     "residual_left_out_m": {
-      "median": 0.4283752143383026,
-      "p95": 0.7205994963645935
+      "median": 0.42615339159965515,
+      "p95": 1.508432149887085
     },
-    "points_not_undistorted": 1
+    "points_not_undistorted": 0
   }
 }
 ```
@@ -690,19 +688,19 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
 
 **Warnings:** none of its own. A failed run adds the error (`"<error type>: <message>"`); a `cutoff_hz` at or above half the frame rate of `pose3d.h5` is such a failure, with the fingerprint and `inputs` filled.
 
-**Example:** the record of the regression run `pose2d_interval4_boxfix` of trial `walk_multiperson_001` (15 Dec 2026, home machine, session 7b), complete.
+**Example:** the record of the regression run `pose2d_interval4_boxfix` of trial `walk_multiperson_001` (17 Dec 2026, home machine, session 7c, spec_version 0.2), complete.
 
 ```json
 {
   "schema_version": "0.1",
   "kind": "go2kin.run_record",
   "stage": "pose3d_filt",
-  "spec_version": "0.1",
+  "spec_version": "0.2",
   "run_id": "pose2d_interval4_boxfix",
   "status": "completed",
-  "started_at": "2026-12-15T17:28:33+10:30",
-  "finished_at": "2026-12-15T17:28:33+10:30",
-  "duration_s": 0.123116,
+  "started_at": "2026-12-17T10:19:58+10:30",
+  "finished_at": "2026-12-17T10:19:58+10:30",
+  "duration_s": 0.107922,
   "inputs": {
     "pose3d": {
       "file": "pose3d.h5",
@@ -712,7 +710,7 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
   "outputs": {
     "pose3d_filt": {
       "file": "pose3d_filt.h5",
-      "sha256": "98687d33b0e94d8d2ff1b134d4a731078be9d8aff4ed85e09a1d019619f62782"
+      "sha256": "f2b3e0fe8577fb2ebf6f89f7a18e36745aaf54ef3c4ae9c19f70f2e515755dad"
     }
   },
   "parameters": {
@@ -722,6 +720,10 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
     },
     "max_gap_s": {
       "value": 0.2,
+      "source": "default"
+    },
+    "min_cameras_to_keep": {
+      "value": 3,
       "source": "default"
     }
   },
@@ -738,7 +740,7 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
   "models": {},
   "software": {
     "go2kin_core": "0.1.0.dev0",
-    "git_commit": "d63cdd9f2e19421dea59d10f533535fa1ce0a8b5",
+    "git_commit": "b31bef1a56defcad28ab6cf45670e4bfffdc16ea",
     "git_dirty": false,
     "python": "3.11.18",
     "numpy": "2.4.6",
@@ -746,17 +748,20 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
     "scipy": "1.17.1"
   },
   "execution": {},
-  "fingerprint": "sha256:12a91d5c7088adb3f9dc50d622fb3d5f92b71881cd1fe831348db69597cda355",
+  "fingerprint": "sha256:bd590e0e6d7a9d97153513a4ca98821310ed027d59b92259aad3d1787f372ce9",
   "warnings": [],
   "qa": {
     "n_frames": 897,
     "fps": 50.0,
     "n_persons": 2,
     "n_keypoints": 26,
+    "n_cameras": 4,
+    "min_cameras_to_keep_applied": 3,
     "max_gap_frames": 10,
     "persons": [
       {
         "samples": {
+          "masked_below_min_cameras": 0,
           "measured": 23304,
           "interpolated": 18,
           "dropped_in_short_fragments": 0
@@ -771,16 +776,17 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
       },
       {
         "samples": {
-          "measured": 20610,
-          "interpolated": 301,
+          "masked_below_min_cameras": 10852,
+          "measured": 9758,
+          "interpolated": 62,
           "dropped_in_short_fragments": 0
         },
         "fragments_dropped": 0,
         "raw_minus_filtered_rms_m": {
-          "median": 0.006979015412943665,
-          "p95": 0.08140643215492271,
-          "max": 0.1909015792820705,
-          "max_frame": 870
+          "median": 0.004712109370793702,
+          "p95": 0.01633586167157594,
+          "max": 0.02954379358345712,
+          "max_frame": 649
         }
       }
     ]
