@@ -522,7 +522,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
 | --- | --- |
 | `inputs` | `pose2d`: `{file: "pose2d.h5", sha256}`; `ids`: `{file: "ids.h5", sha256}`; `calibration`: `{file, sha256}` of the run's frozen `inputs/calibration.json`. A failed record lists only the files hashed before the failure. pose3d reads no sync: the common timeline is the one in `ids.h5`. |
 | `outputs` | `pose3d`: `{file: "pose3d.h5", sha256}` |
-| `parameters` | `residual_threshold_m` (metres), `min_cameras` (cameras). Defaults and reasons: `docs/parameters.md`. |
+| `parameters` | `residual_threshold_m` (metres), `min_cameras_to_solve` (cameras; named `min_cameras` before 17 Dec 2026, so older records give that name). Defaults and reasons: `docs/parameters.md`. |
 | `fixed` | `keypoint_score` (`FIXED["pose3d"]`); `undistort_max_iterations`, `undistort_tolerance_px`, `round_trip_tolerance_px` (the constants of `methods/camera.py`). Each `{value, source}` (`docs/parameters.md`). |
 | `models` | `{}`. The pose model is covered by the hash of `pose2d.h5`. |
 | `software` | `go2kin_core`, `git_commit`, `git_dirty`, `python`, `numpy`, `h5py`, `opencv` (module versions) |
@@ -584,7 +584,7 @@ Code: `pipeline/pose3d_stage.py`. Output: `pose3d.h5` (`pose3d.md`).
       "value": 0.1,
       "source": "default"
     },
-    "min_cameras": {
+    "min_cameras_to_solve": {
       "value": 3,
       "source": "default"
     }

@@ -531,10 +531,10 @@ def test_real_stages_changed_ids_parameter_reruns_ids_and_pose3d(two_cameras):
 def test_real_stages_changed_pose3d_parameter_reruns_pose3d_only(two_cameras):
     call_real(two_cameras)
     before = snapshot(two_cameras.run)
-    result = call_real(two_cameras, config={"pose3d": {"min_cameras": 2}})
+    result = call_real(two_cameras, config={"pose3d": {"min_cameras_to_solve": 2}})
     assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("skipped", None),
                                 "pose3d": ("ran", "fingerprint differs")}
-    assert result["pose3d"]["record"].parameters["min_cameras"] == {"value": 2, "source": "user"}
+    assert result["pose3d"]["record"].parameters["min_cameras_to_solve"] == {"value": 2, "source": "user"}
     after = snapshot(two_cameras.run)
     for name in ("pose2d.h5", "ids.h5", "records/pose2d.json", "records/ids.json"):
         assert after[name] == before[name]

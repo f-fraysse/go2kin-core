@@ -64,11 +64,12 @@ DEFAULTS = {
         # 5.3 m, the median camera distance of our trials) is about 70 mm. Session 5d could not separate the two
         # (two of its four 4-camera trials were out of sync). To be set on datasets with reference data.
         "residual_threshold_m": 0.100,
-        # Cameras; provisional. Smallest set = min(min_cameras, cameras available for the point): two cameras
-        # cannot check themselves, three can detect a fault but not say which camera is wrong, four or more can.
-        # Session 5d: every gross error came from a point solved from 2 cameras while more were available.
-        # Pose2Sim's min_cameras_for_triangulation is 2 and applies to every point.
-        "min_cameras": 3,
+        # Cameras; provisional. Smallest set = min(min_cameras_to_solve, cameras available for the point): two
+        # cameras cannot check themselves, three can detect a fault but not say which camera is wrong, four or more
+        # can. Session 5d: every gross error came from a point solved from 2 cameras while more were available.
+        # Pose2Sim's min_cameras_for_triangulation is 2 and applies to every point. Named min_cameras until
+        # 17 Dec 2026 (renamed to pair with pose3d_filt's min_cameras_to_keep; value and rule unchanged).
+        "min_cameras_to_solve": 3,
     },
     "pose3d_filt": {
         # Hz, the nominal single-pass cut-off of the Butterworth low-pass. A sensible default, not a measured optimum

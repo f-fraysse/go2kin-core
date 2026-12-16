@@ -61,7 +61,7 @@ def pose3d_parameters(config):
     """Validate the config dict; returns {name: {"value", "source"}} with source "default" or "user".
 
     residual_threshold_m : a finite number above 0, not a boolean (metres)
-    min_cameras          : an integer of at least 2, not a boolean (cameras)
+    min_cameras_to_solve : an integer of at least 2, not a boolean (cameras)
     Unknown keys are refused.
     """
     config = {} if config is None else dict(config)
@@ -76,9 +76,11 @@ def pose3d_parameters(config):
             or not math.isfinite(threshold) or threshold <= 0):
         raise ValueError(f"pose3d config: residual_threshold_m must be a finite number above 0 (metres), "
                          f"got {threshold!r}")
-    min_cameras = parameters["min_cameras"]["value"]
-    if isinstance(min_cameras, bool) or not isinstance(min_cameras, int) or min_cameras < 2:
-        raise ValueError(f"pose3d config: min_cameras must be an integer of at least 2, got {min_cameras!r}")
+    min_cameras_to_solve = parameters["min_cameras_to_solve"]["value"]
+    if (isinstance(min_cameras_to_solve, bool) or not isinstance(min_cameras_to_solve, int)
+            or min_cameras_to_solve < 2):
+        raise ValueError(f"pose3d config: min_cameras_to_solve must be an integer of at least 2, "
+                         f"got {min_cameras_to_solve!r}")
     return parameters
 
 
@@ -283,7 +285,7 @@ def compute_pose3d(inputs, parameters, fixed):
     flat_scores = flatten(scores)                                                   # (N, C)
     points_3d, camera_state, residuals = triangulate_with_selection(
         flatten(points_2d), flat_scores, flatten(available), projections,
-        p["residual_threshold_m"], p["min_cameras"])                               # (N, 3), (N, C), (N, C)
+        p["residual_threshold_m"], p["min_cameras_to_solve"])                      # (N, 3), (N, C), (N, C)
     used = camera_state == USED                                                     # (N, C)
     n_used = used.sum(axis=1)                                                       # (N,)
     solved = n_used > 0

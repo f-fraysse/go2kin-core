@@ -117,10 +117,10 @@ def assert_qa_adds_up(qa):
 # --- config ---------------------------------------------------------------------------------------
 
 def test_pose3d_parameters_defaults_and_user_values():
-    p = pose3d_parameters({"min_cameras": 2})
-    assert p["min_cameras"] == {"value": 2, "source": "user"}
+    p = pose3d_parameters({"min_cameras_to_solve": 2})
+    assert p["min_cameras_to_solve"] == {"value": 2, "source": "user"}
     assert p["residual_threshold_m"] == {"value": 0.100, "source": "default"}
-    assert set(p) == set(DEFAULTS["pose3d"]) == {"residual_threshold_m", "min_cameras"}
+    assert set(p) == set(DEFAULTS["pose3d"]) == {"residual_threshold_m", "min_cameras_to_solve"}
     assert pose3d_parameters(None) == pose3d_parameters({})
     assert pose3d_parameters({"residual_threshold_m": 1000})["residual_threshold_m"]["value"] == 1000  # never drop
     assert FIXED["pose3d"]["keypoint_score"]["value"] == 0.3
@@ -134,10 +134,10 @@ def test_pose3d_parameters_defaults_and_user_values():
     ({"residual_threshold_m": float("inf")}, "residual_threshold_m"),
     ({"residual_threshold_m": True}, "residual_threshold_m"),
     ({"residual_threshold_m": "0.1"}, "residual_threshold_m"),
-    ({"min_cameras": 1}, "min_cameras"),
-    ({"min_cameras": 2.0}, "min_cameras"),
-    ({"min_cameras": True}, "min_cameras"),
-    ({"min_cameras": "3"}, "min_cameras"),
+    ({"min_cameras_to_solve": 1}, "min_cameras_to_solve"),
+    ({"min_cameras_to_solve": 2.0}, "min_cameras_to_solve"),
+    ({"min_cameras_to_solve": True}, "min_cameras_to_solve"),
+    ({"min_cameras_to_solve": "3"}, "min_cameras_to_solve"),
 ])
 def test_pose3d_parameters_rejected(config, match):
     with pytest.raises(ValueError, match=match):
@@ -184,7 +184,7 @@ def test_clean_scene_solves_every_point_from_every_camera_at_the_true_positions(
     assert record.outputs == {"pose3d": {"file": "pose3d.h5", "sha256": sha256_file(run.folder / "pose3d.h5")}}
     assert record.models == {} and record.execution == {}
     assert record.parameters == {"residual_threshold_m": {"value": 0.1, "source": "default"},
-                                 "min_cameras": {"value": 3, "source": "default"}}
+                                 "min_cameras_to_solve": {"value": 3, "source": "default"}}
     assert record.fixed == {
         "keypoint_score": {"value": 0.3, "source": "Pose2Sim's default (likelihood_threshold_triangulation), the "
                                                    "value Go2Kin v1 ran, and the value of sessions 5c and 5d"},
@@ -233,13 +233,13 @@ def test_one_wrong_camera_is_left_out_with_its_residual_stored(run):
     assert_qa_adds_up(qa)
 
 
-@pytest.mark.parametrize("min_cameras, solved", [(3, False), (2, True)])
-def test_min_cameras_from_the_config_is_honoured(run, min_cameras, solved):
+@pytest.mark.parametrize("min_cameras_to_solve, solved", [(3, False), (2, True)])
+def test_min_cameras_to_solve_from_the_config_is_honoured(run, min_cameras_to_solve, solved):
     pose2d = make_pose2d()
     set_keypoint(pose2d, "cam01", 1, 0, 4, shift_px=OFF_PX)            # frame 1: 3 cameras available, one wrong
     write_run(run.folder, pose2d)
-    record = run_pose3d(run, {"min_cameras": min_cameras})
-    assert record.parameters["min_cameras"] == {"value": min_cameras, "source": "user"}
+    record = run_pose3d(run, {"min_cameras_to_solve": min_cameras_to_solve})
+    assert record.parameters["min_cameras_to_solve"] == {"value": min_cameras_to_solve, "source": "user"}
     pose3d = read_pose3d(run.folder / "pose3d.h5")
     state = pose3d.camera_state[1, 0, :, 4]
     if solved:
@@ -372,13 +372,13 @@ def test_pose3d_run_public_signatures():
 # --- the fingerprint ------------------------------------------------------------------------------
 
 def test_pose3d_run_fingerprint_equals_the_recorded_one_and_follows_its_inputs(run, tmp_path, monkeypatch):
-    record = run_pose3d(run, {"min_cameras": 2})
-    config = {"min_cameras": 2}
+    record = run_pose3d(run, {"min_cameras_to_solve": 2})
+    config = {"min_cameras_to_solve": 2}
     assert fingerprint_of(run, config) == record.fingerprint
     assert pose3d_run_fingerprint({"cam01": "x.mp4"}, run.folder, config, {"cam01": "f" * 64}, run.calibration,
                                   sync=tmp_path / "sync.json") == record.fingerprint      # unused arguments
     assert fingerprint_of(run) != record.fingerprint                                    # a parameter
-    assert fingerprint_of(run, {"min_cameras": 2, "residual_threshold_m": 0.1}) == record.fingerprint
+    assert fingerprint_of(run, {"min_cameras_to_solve": 2, "residual_threshold_m": 0.1}) == record.fingerprint
     moved = Run(run.folder, make_calibration(tmp_path / "moved.json", translation_shift=0.01))
     assert fingerprint_of(moved, config) != record.fingerprint                          # the calibration
     write_run(run.folder)                                                               # same content: same files
@@ -412,7 +412,10 @@ def test_pose3d_fingerprint_ignores_sources_and_recorded_only_libraries():
 
 
 def test_pose3d_fingerprint_value_pinned():
-    # Session 5f code (SPEC_VERSION 0.1). Moving defaults or fixed values between files must not change it.
+    # Value recomputed on 2026-12-17 (session 7c): the parameter min_cameras renamed min_cameras_to_solve (the name
+    # enters the fingerprint); value, rule and SPEC_VERSION 0.1 unchanged. Before: sha256:e31df91fb6383352b2cd71a81e6
+    # d51752081919e284248ab1887df56e95038bb (session 5f code). Moving defaults or fixed values between files must not
+    # change it.
     p, fixed = pose3d_parameters({}), fixed_values()
     assert pose3d_fingerprint(INPUT_HASHES, p, fixed, LIBRARIES) == (
-        "sha256:e31df91fb6383352b2cd71a81e6d51752081919e284248ab1887df56e95038bb")
+        "sha256:eacd2f2c22d80d56a04c8cad7333b3c731b3ce99aa675a6f005ec9aa9a273f8a")

@@ -61,8 +61,15 @@ def test_two_bad_sections_both_reported(monkeypatch):
 
 
 def test_bad_pose3d_value_rejected_by_the_stage_validator():
-    with pytest.raises(ValueError, match=r"pose3d config: min_cameras must be an integer of at least 2, got 1"):
-        validate_config(load_config({"pose3d": {"min_cameras": 1}}))
+    with pytest.raises(ValueError,
+                       match=r"pose3d config: min_cameras_to_solve must be an integer of at least 2, got 1"):
+        validate_config(load_config({"pose3d": {"min_cameras_to_solve": 1}}))
+
+
+def test_the_old_pose3d_key_min_cameras_is_refused_like_any_unknown_key():
+    # Renamed to min_cameras_to_solve on 17 Dec 2026 (session 7c), with no alias.
+    with pytest.raises(ValueError, match=r"pose3d config: unknown keys \['min_cameras'\]"):
+        validate_config(load_config({"pose3d": {"min_cameras": 3}}))
 
 
 def test_source_user_for_present_keys_default_for_the_rest():

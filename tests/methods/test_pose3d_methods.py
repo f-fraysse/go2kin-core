@@ -28,13 +28,13 @@ def observe(points_3d, projections=P):
     return np.stack([project_points(points_3d, p) for p in projections], axis=1)
 
 
-def select(points_2d, scores=None, available=None, threshold=THRESHOLD_M, min_cameras=3, projections=P):
+def select(points_2d, scores=None, available=None, threshold=THRESHOLD_M, min_cameras_to_solve=3, projections=P):
     """triangulate_with_selection with scores 0.9 and every camera available unless given."""
     N, C = points_2d.shape[:2]
     scores = np.full((N, C), 0.9) if scores is None else scores
     available = np.ones((N, C), bool) if available is None else available
     points_2d = np.where(available[..., None], points_2d, np.nan)
-    return triangulate_with_selection(points_2d, scores, available, projections, threshold, min_cameras)
+    return triangulate_with_selection(points_2d, scores, available, projections, threshold, min_cameras_to_solve)
 
 
 def set_mean(points_2d, scores, cameras, projections=P):
@@ -83,7 +83,7 @@ def test_two_wrong_cameras_that_agree_as_a_pair_give_missing_not_a_pair():
     Y = X0 + np.array([0.5, 0.3, 0.2])
     x = observe(X0[None])
     x[0, 2:] = observe(Y[None])[0, 2:]                  # cameras 2 and 3 see another point
-    X, state, res = select(x, min_cameras=3)
+    X, state, res = select(x, min_cameras_to_solve=3)
     assert np.all(np.isnan(X)) and np.all(np.isnan(res))
     np.testing.assert_array_equal(state, [[1, 1, 1, 1]])
 
@@ -92,10 +92,10 @@ def test_three_available_one_wrong():
     x = observe(X0[None])
     x[0, 2, 1] += FAR_OFF                               # camera 2 off, across the epipolar lines
     available = np.array([[True, True, True, False]])
-    X, state, _ = select(x, available=available, min_cameras=3)
+    X, state, _ = select(x, available=available, min_cameras_to_solve=3)
     assert np.all(np.isnan(X))                          # 3 available, minimum 3: all 3 or nothing
     np.testing.assert_array_equal(state, [[1, 1, 1, 0]])
-    X, state, res = select(x, available=available, min_cameras=2)
+    X, state, res = select(x, available=available, min_cameras_to_solve=2)
     np.testing.assert_allclose(X[0], X0, atol=1e-10)    # solved from the 2 that agree
     np.testing.assert_array_equal(state, [[2, 2, 1, 0]])
     assert np.isnan(res[0, 3]) and res[0, 2] > THRESHOLD_M
@@ -104,11 +104,11 @@ def test_three_available_one_wrong():
 def test_two_available_with_minimum_three():
     x = observe(X0[None])
     available = np.array([[True, True, False, False]])
-    X, state, _ = select(x, available=available, min_cameras=3)
+    X, state, _ = select(x, available=available, min_cameras_to_solve=3)
     np.testing.assert_allclose(X[0], X0, atol=1e-10)    # exactly 2 available: solved from those 2
     np.testing.assert_array_equal(state, [[2, 2, 0, 0]])
     x[0, 1, 1] += FAR_OFF                               # the same 2, inconsistent
-    X, state, res = select(x, available=available, min_cameras=3)
+    X, state, res = select(x, available=available, min_cameras_to_solve=3)
     assert np.all(np.isnan(X)) and np.all(np.isnan(res))
     np.testing.assert_array_equal(state, [[1, 1, 0, 0]])
 
@@ -129,7 +129,7 @@ def test_infinite_threshold_never_drops_a_camera():
     solved = available.sum(axis=1) >= 2
     X_all = triangulate_linear(x, available * 1.0, P)                  # from all available cameras
     assert np.all(np.where(available[solved], point_depths(X_all[solved], P), 1.0) > 0)   # in front
-    X, state, res = select(x, available=available, threshold=math.inf, min_cameras=3)
+    X, state, res = select(x, available=available, threshold=math.inf, min_cameras_to_solve=3)
     np.testing.assert_allclose(X[solved], X_all[solved], rtol=0, atol=1e-12)
     assert np.all(np.isfinite(X[solved])) and np.all(np.isnan(X[~solved]))
     np.testing.assert_array_equal(state[solved], np.where(available[solved], 2, 0))
@@ -257,10 +257,12 @@ def test_available_camera_must_be_usable(bad):
         triangulate_with_selection(x, scores, np.ones((1, 4), bool), P, THRESHOLD_M, 3)
 
 
-@pytest.mark.parametrize("threshold, min_cameras", [(0.0, 3), (-1.0, 3), (math.nan, 3), (0.02, 1), (0.02, 2.0)])
-def test_invalid_arguments(threshold, min_cameras):
+@pytest.mark.parametrize("threshold, min_cameras_to_solve",
+                         [(0.0, 3), (-1.0, 3), (math.nan, 3), (0.02, 1), (0.02, 2.0)])
+def test_invalid_arguments(threshold, min_cameras_to_solve):
     with pytest.raises(ValueError):
-        triangulate_with_selection(observe(X0[None]), np.ones((1, 4)), np.ones((1, 4), bool), P, threshold, min_cameras)
+        triangulate_with_selection(observe(X0[None]), np.ones((1, 4)), np.ones((1, 4), bool), P, threshold,
+                                   min_cameras_to_solve)
 
 
 # ---------------------------------------------------------------------------------------------

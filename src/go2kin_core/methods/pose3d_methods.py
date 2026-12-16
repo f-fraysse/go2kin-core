@@ -11,7 +11,7 @@ sessions 5c and 5d):
    the set's cameras is at most the threshold.
 3. If it fails, try every set with one camera fewer; among those that pass, take the lowest mean
    residual. If none passes, try every set with two fewer, and so on.
-4. Stop at the minimum set size, min(min_cameras, cameras available for the point).
+4. Stop at the minimum set size, min(min_cameras_to_solve, cameras available for the point).
 5. If no set passes, the point is missing.
 
 Change 1: the residual is a distance in metres, from the 3D point to each camera's ray
@@ -63,9 +63,10 @@ def _solve_and_test_set(points_2d, scores, projections, in_set, residual_thresho
     return X, mean, passes
 
 
-def triangulate_with_selection(points_2d, scores, available, projections, residual_threshold_m, min_cameras):
+def triangulate_with_selection(points_2d, scores, available, projections, residual_threshold_m,
+                               min_cameras_to_solve):
     """3D point of each 2D observation set, from the cameras chosen by the module's rule: the
-    largest set of available cameras that passes, down to min(min_cameras, cameras available)
+    largest set of available cameras that passes, down to min(min_cameras_to_solve, cameras available)
     (Pose2Sim's camera selection, Pagnon et al. 2022, with the residual in metres and the minimum
     set size per point: ours, sessions 5c to 5e, decided 14 Dec 2026).
 
@@ -87,7 +88,7 @@ def triangulate_with_selection(points_2d, scores, available, projections, residu
                            world in metres
     residual_threshold_m : float, metres, > 0: the largest mean ray distance of a passing set;
                            math.inf = every set in front of its cameras passes (never drop)
-    min_cameras          : int, >= 2: the smallest set used for a point with at least this many
+    min_cameras_to_solve : int, >= 2: the smallest set used for a point with at least this many
                            cameras available
     returns              : points_3d    float64 (N, 3), world, metres; NaN where missing
                            camera_state uint8 (N, C), 0 = not available, 1 = available and not
@@ -104,8 +105,9 @@ def triangulate_with_selection(points_2d, scores, available, projections, residu
     if points_2d.shape != (N, C, 2) or scores.shape != (N, C) or projections.shape != (C, 3, 4):
         raise ValueError(f"shapes do not match: points_2d {points_2d.shape}, scores {scores.shape}, "
                          f"available {available.shape}, projections {projections.shape}")
-    if isinstance(min_cameras, bool) or not isinstance(min_cameras, (int, np.integer)) or min_cameras < 2:
-        raise ValueError(f"min_cameras must be an integer >= 2, got {min_cameras!r}")
+    if (isinstance(min_cameras_to_solve, bool) or not isinstance(min_cameras_to_solve, (int, np.integer))
+            or min_cameras_to_solve < 2):
+        raise ValueError(f"min_cameras_to_solve must be an integer >= 2, got {min_cameras_to_solve!r}")
     if not residual_threshold_m > 0:                                          # also rejects NaN
         raise ValueError(f"residual_threshold_m must be > 0 (inf accepted), got {residual_threshold_m!r}")
     unusable = available & ~(np.all(np.isfinite(points_2d), axis=-1) & (scores > 0))     # (N, C)
@@ -114,7 +116,7 @@ def triangulate_with_selection(points_2d, scores, available, projections, residu
                          f"or a score <= 0")
 
     n_available = available.sum(axis=1)                                       # (N,)
-    min_size = np.minimum(min_cameras, n_available)                           # (N,)
+    min_size = np.minimum(min_cameras_to_solve, n_available)                  # (N,)
     points_3d = np.full((N, 3), np.nan)
     used = np.zeros((N, C), dtype=bool)
     decided = np.zeros(N, dtype=bool)
