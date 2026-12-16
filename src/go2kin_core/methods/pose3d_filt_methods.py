@@ -1,5 +1,6 @@
-"""The pose3d_filt stage's methods: fill short gaps, drop the fragments too short to filter, and
-low-pass filter each remaining fragment alone (decided by Francois, 15 Dec 2026; sessions 7a and 7b).
+"""The pose3d_filt stage's methods: set missing the points solved from too few cameras, fill short
+gaps, drop the fragments too short to filter, and low-pass filter each remaining fragment alone
+(decided by Francois, 15 Dec 2026, sessions 7a and 7b; the camera gate 17 Dec 2026, session 7c).
 
 Two words, used everywhere:
 
@@ -7,7 +8,13 @@ Two words, used everywhere:
 - fragment: a set of consecutive frames in which a trajectory has a value. Gaps cut a trajectory
   into fragments.
 
-For each trajectory, the three coordinates handled alike:
+0. The camera gate, first, on every point. The cameras used for a point are those in state USED
+   in pose3d.h5's camera_state. The minimum applied is min(min_cameras_to_keep, n_cameras), where
+   n_cameras is the length of pose3d.h5's camera axis (the cameras of the trial). A solved point
+   with fewer cameras used than the minimum applied is set missing. With a minimum applied of 2
+   the gate is off: every solved point has at least 2 cameras used.
+
+Then, for each trajectory, the three coordinates handled alike:
 
 1. Fill short gaps. A gap is a set of consecutive missing frames between two frames that have a
    value. A gap of at most max_gap_frames frames is filled by linear interpolation between the
@@ -19,8 +26,10 @@ For each trajectory, the three coordinates handled alike:
 3. Filter each remaining fragment alone: a Butterworth low-pass of order filter_order at cutoff_hz
    (scipy.signal.butter), run forward and backward (scipy.signal.filtfilt, default padding).
    cutoff_hz is the nominal single-pass value, not corrected for the second pass.
-4. State of each sample: 0 missing; 1 measured (a point of the input, filtered); 2 interpolated
-   (filled in step 1, then filtered). An input point dropped in step 2 is state 0.
+4. State of each sample: 0 missing; 1 measured (a point of the input that passed the gate,
+   filtered); 2 interpolated (filled in step 1, then filtered). An input point set missing by the
+   gate is state 0, or state 2 if it lies in a gap that step 1 filled. An input point dropped in
+   step 2 is state 0.
 
 No outlier removal, no extrapolation, no trimming of the timeline. Every parameter is an argument
 with no default; the defaults and their reasons live in pipeline/method_parameters.py.
@@ -30,6 +39,8 @@ import math
 
 import numpy as np
 from scipy import signal
+
+from go2kin_core.methods.pose3d_methods import USED       # camera_state value of a camera used for a point
 
 # state values
 MISSING, MEASURED, INTERPOLATED = 0, 1, 2
@@ -88,6 +99,45 @@ def max_gap_frames(max_gap_s, fps):
     if abs(product - nearest) <= WHOLE_NUMBER_TOLERANCE:
         return int(nearest)
     return int(math.floor(product))
+
+
+def cameras_used(camera_state):
+    """Step 0: the number of cameras used for each point of pose3d.h5 (format page pose3d.md).
+
+    camera_state : uint8 (F, P, C, K), 0 not available, 1 available not used, USED (2) used
+    returns      : int64 (F, P, K), cameras in state USED; 0 where the point is missing, at least 2
+                   where it is solved (pose3d.h5's rule)
+    """
+    return np.sum(np.asarray(camera_state) == USED, axis=2, dtype=np.int64)       # (F, P, K)
+
+
+def min_cameras_applied(min_cameras_to_keep, n_cameras):
+    """Step 0: the minimum number of cameras used that a solved point needs to be kept,
+    min(min_cameras_to_keep, n_cameras) (Francois, 17 Dec 2026). A recording with fewer cameras
+    than min_cameras_to_keep keeps its points.
+
+    min_cameras_to_keep : int, >= 2, cameras
+    n_cameras           : int, >= 1, the cameras of the trial (camera axis of pose3d.h5)
+    returns             : int, cameras
+    """
+    if (isinstance(min_cameras_to_keep, bool) or not isinstance(min_cameras_to_keep, (int, np.integer))
+            or min_cameras_to_keep < 2):
+        raise ValueError(f"min_cameras_to_keep must be an integer >= 2, got {min_cameras_to_keep!r}")
+    if isinstance(n_cameras, bool) or not isinstance(n_cameras, (int, np.integer)) or n_cameras < 1:
+        raise ValueError(f"n_cameras must be an integer >= 1, got {n_cameras!r}")
+    return int(min(min_cameras_to_keep, n_cameras))
+
+
+def below_min_cameras(n_used, min_applied):
+    """Step 0: the solved points with fewer cameras used than the minimum applied (Francois,
+    17 Dec 2026); the gate sets them missing.
+
+    n_used      : int (F, P, K), cameras used per point (cameras_used); 0 where missing
+    min_applied : int, cameras (min_cameras_applied)
+    returns     : bool (F, P, K), True where a solved point is below the minimum; False where missing
+    """
+    n_used = np.asarray(n_used)
+    return (n_used > 0) & (n_used < min_applied)                                   # (F, P, K)
 
 
 def fill_short_gaps(points, max_gap_frames):
@@ -194,6 +244,45 @@ def filter_trajectories(points, fps, max_gap_s, cutoff_hz, filter_order, min_fra
             state[survives & measured, p, k] = MEASURED                       # step 4
             state[survives & was_filled, p, k] = INTERPOLATED
     return filtered, state, n_fragments_dropped
+
+
+def gate_and_filter_trajectories(points, camera_state, fps, max_gap_s, cutoff_hz, filter_order,
+                                 min_fragment_samples, min_cameras_to_keep):
+    """The whole method: step 0, the camera gate, then steps 1 to 4 (filter_trajectories, unchanged)
+    on the points that passed it (Francois, 15 and 17 Dec 2026).
+
+    points               : float (F, P, K, 3), metres, world frame; NaN where missing, each point all
+                           finite or all NaN (pose3d.h5 points)
+    camera_state         : uint8 (F, P, C, K), pose3d.h5 camera_state; C = the cameras of the trial
+    fps                  : float, frame rate of the common timeline, Hz
+    max_gap_s            : float, seconds, >= 0; longest gap filled is max_gap_frames(max_gap_s, fps)
+    cutoff_hz            : float, nominal single-pass cut-off, Hz, 0 < cutoff_hz < fps / 2
+    filter_order         : int, order of the single-pass Butterworth filter
+    min_fragment_samples : int, shortest fragment kept and filtered, samples
+    min_cameras_to_keep  : int, >= 2, cameras; the minimum applied is min(min_cameras_to_keep, C)
+    returns              : filtered            float64 (F, P, K, 3), metres; NaN where state is 0
+                           state               uint8 (F, P, K), 0 missing, 1 measured, 2 interpolated
+                           n_fragments_dropped int64 (P,), fragments set missing in step 2, per person
+                           masked              bool (F, P, K), solved points set missing by the gate
+                                               (some may come back as state 2)
+    """
+    points = np.asarray(points, dtype=np.float64)                             # (F, P, K, 3)
+    camera_state = np.asarray(camera_state)                                   # (F, P, C, K)
+    if points.ndim != 4 or points.shape[3] != 3:
+        raise ValueError(f"points must have shape (F, P, K, 3), got {points.shape}")
+    F, P, K, _ = points.shape
+    if camera_state.ndim != 4 or camera_state.shape[:2] != (F, P) or camera_state.shape[3] != K:
+        raise ValueError(f"camera_state must have shape (F={F}, P={P}, C, K={K}), got {camera_state.shape}")
+    n_used = cameras_used(camera_state)                                       # (F, P, K)
+    if np.any(np.all(np.isfinite(points), axis=-1) != (n_used > 0)):
+        raise ValueError("points and camera_state disagree: a point must be solved exactly where at least one "
+                         "camera is used (pose3d.h5)")
+    min_applied = min_cameras_applied(min_cameras_to_keep, camera_state.shape[2])
+    masked = below_min_cameras(n_used, min_applied)                           # (F, P, K), step 0
+    kept = np.where(masked[..., None], np.nan, points)                        # (F, P, K, 3)
+    filtered, state, n_fragments_dropped = filter_trajectories(               # steps 1 to 4
+        kept, fps, max_gap_s, cutoff_hz, filter_order, min_fragment_samples)
+    return filtered, state, n_fragments_dropped, masked
 
 
 def raw_minus_filtered_rms(raw_points, filtered_points, state):

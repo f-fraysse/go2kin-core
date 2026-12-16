@@ -8,14 +8,19 @@ from go2kin_core.methods.pose3d_filt_methods import (
     INTERPOLATED,
     MEASURED,
     MISSING,
+    below_min_cameras,
+    cameras_used,
     drop_short_fragments,
     fill_short_gaps,
     filter_fragments,
     filter_trajectories,
+    gate_and_filter_trajectories,
     max_gap_frames,
+    min_cameras_applied,
     raw_minus_filtered_rms,
     trajectory_fragments,
 )
+from go2kin_core.methods.pose3d_methods import AVAILABLE_NOT_USED, NOT_AVAILABLE, USED
 
 FPS, CUTOFF_HZ, ORDER, MIN_SAMPLES = 100.0, 12.0, 2, 10
 
@@ -255,3 +260,129 @@ def test_raw_minus_filtered_rms():
     assert np.isnan(raw_minus_filtered_rms(raw, filtered, np.zeros_like(state))).all()
     assert raw_minus_filtered_rms(np.zeros((5, 0, K, 3)), np.zeros((5, 0, K, 3)),
                                   np.zeros((5, 0, K), dtype=np.uint8)).shape == (5, 0)
+
+
+# --- step 0: the camera gate ----------------------------------------------------------------------
+
+def camera_state_for(n_used, n_cameras):
+    """uint8 (F, P, C, K): the first n_used[f, p, k] cameras used, the others available and not used."""
+    n_used = np.asarray(n_used)
+    c = np.arange(n_cameras)[None, None, :, None]                             # (1, 1, C, 1)
+    return np.where(c < n_used[:, :, None, :], USED, AVAILABLE_NOT_USED).astype(np.uint8)
+
+
+def gated(points, n_used, n_cameras, min_cameras_to_keep, max_gap_s=0.2):
+    """gate_and_filter_trajectories on one trajectory (F, 3) with cameras used n_used (F,)."""
+    state_in = camera_state_for(np.asarray(n_used)[:, None, None], n_cameras)
+    filtered, state, dropped, masked = gate_and_filter_trajectories(
+        points[:, None, None], state_in, FPS, max_gap_s, CUTOFF_HZ, ORDER, MIN_SAMPLES, min_cameras_to_keep)
+    return filtered[:, 0, 0], state[:, 0, 0], int(dropped[0]), masked[:, 0, 0]
+
+
+def test_cameras_used_counts_the_cameras_in_state_2():
+    camera_state = np.array([[[[USED, NOT_AVAILABLE, USED],                   # camera 0, keypoints 0-2
+                               [USED, AVAILABLE_NOT_USED, USED],              # camera 1
+                               [AVAILABLE_NOT_USED, NOT_AVAILABLE, USED],     # camera 2
+                               [NOT_AVAILABLE, AVAILABLE_NOT_USED, USED]]]], dtype=np.uint8)   # (1, 1, 4, 3)
+    n_used = cameras_used(camera_state)
+    assert n_used.shape == (1, 1, 3) and n_used.dtype == np.int64
+    np.testing.assert_array_equal(n_used[0, 0], [2, 0, 4])
+
+
+@pytest.mark.parametrize("min_cameras_to_keep, n_cameras, expected", [
+    (3, 4, 3), (3, 3, 3), (3, 2, 2), (2, 2, 2), (2, 3, 2), (2, 4, 2), (2, 8, 2), (4, 3, 3),
+])
+def test_min_cameras_applied(min_cameras_to_keep, n_cameras, expected):
+    assert min_cameras_applied(min_cameras_to_keep, n_cameras) == expected
+    assert isinstance(min_cameras_applied(min_cameras_to_keep, n_cameras), int)
+
+
+@pytest.mark.parametrize("min_cameras_to_keep, n_cameras", [(1, 4), (2.0, 4), (True, 4), ("3", 4), (3, 0)])
+def test_min_cameras_applied_refuses_bad_values(min_cameras_to_keep, n_cameras):
+    with pytest.raises(ValueError):
+        min_cameras_applied(min_cameras_to_keep, n_cameras)
+
+
+def test_below_min_cameras():
+    n_used = np.array([0, 2, 3, 4])[:, None, None]                            # missing, 2, 3, 4 cameras
+    np.testing.assert_array_equal(below_min_cameras(n_used, 3)[:, 0, 0], [False, True, False, False])
+    np.testing.assert_array_equal(below_min_cameras(n_used, 2)[:, 0, 0], [False, False, False, False])
+
+
+def test_a_2_camera_point_is_masked_at_a_minimum_of_3_and_kept_at_2():
+    points = line(40)
+    n_used = np.full(40, 3)
+    n_used[[0, 1, 2]] = [2, 3, 4]
+    n_used[30:] = 0                                                           # missing: not masked
+    points[30:] = np.nan
+    _, state, _, masked = gated(points, n_used, n_cameras=4, min_cameras_to_keep=3, max_gap_s=0.0)
+    np.testing.assert_array_equal(np.flatnonzero(masked), [0])
+    assert state[0] == MISSING and np.all(state[1:30] == MEASURED) and np.all(state[30:] == MISSING)
+    _, state, _, masked = gated(points, n_used, n_cameras=4, min_cameras_to_keep=2, max_gap_s=0.0)
+    assert not masked.any() and np.all(state[:30] == MEASURED)
+
+
+@pytest.mark.parametrize("length, filled", [(20, True), (21, False)])
+def test_a_masked_stretch_of_at_most_max_gap_frames_is_filled_and_a_longer_one_is_not(length, filled):
+    max_gap = max_gap_frames(0.2, FPS)                                        # 20 frames
+    assert length - max_gap in (0, 1)
+    n_used = np.full(80, 3)
+    n_used[20:20 + length] = 2                                                # seen by 2 cameras only
+    filtered, state, _, masked = gated(line(80), n_used, n_cameras=4, min_cameras_to_keep=3)
+    np.testing.assert_array_equal(masked, n_used == 2)
+    assert np.all(state[20:20 + length] == (INTERPOLATED if filled else MISSING))
+    assert has_value(filtered[20:20 + length]).all() == filled
+    assert np.all(state[:20] == MEASURED) and np.all(state[20 + length:] == MEASURED)
+
+
+def test_masked_points_do_not_count_towards_a_fragment_s_length():
+    points = with_gaps(line(60), (0, 20), (32, 60))                           # one fragment: 20-31, 12 samples
+    n_used = np.where(has_value(points), 3, 0)
+    n_used[29:32] = 2                                                         # its last 3 samples: 2 cameras
+    _, state, dropped, masked = gated(points, n_used, n_cameras=4, min_cameras_to_keep=2)
+    assert np.all(state[20:32] == MEASURED) and dropped == 0                  # gate off: 12 samples, kept
+    _, state, dropped, masked = gated(points, n_used, n_cameras=4, min_cameras_to_keep=3)
+    assert masked.sum() == 3 and dropped == 1 and np.all(state == MISSING)    # 9 samples left: dropped
+
+
+def random_input(seed, F=200, P=2, K=4, n_cameras=4):
+    """Points with random gaps and random cameras used (0 where missing, else 2 to n_cameras)."""
+    rng = np.random.default_rng(seed)
+    points = np.cumsum(rng.normal(scale=0.01, size=(F, P, K, 3)), axis=0)
+    missing = rng.random((F, P, K)) < 0.15
+    points[missing] = np.nan
+    n_used = np.where(missing, 0, rng.integers(2, n_cameras + 1, size=(F, P, K)))
+    return points, camera_state_for(n_used, n_cameras), n_used
+
+
+@pytest.mark.parametrize("n_cameras, min_cameras_to_keep", [(4, 3), (4, 4), (3, 3), (4, 2)])
+def test_no_measured_sample_has_fewer_cameras_used_than_the_minimum_applied(n_cameras, min_cameras_to_keep):
+    points, camera_state, n_used = random_input(11, n_cameras=n_cameras)
+    _, state, _, masked = gate_and_filter_trajectories(points, camera_state, FPS, 0.2, CUTOFF_HZ, ORDER,
+                                                       MIN_SAMPLES, min_cameras_to_keep)
+    applied = min_cameras_applied(min_cameras_to_keep, n_cameras)
+    assert np.all(n_used[state == MEASURED] >= applied)
+    np.testing.assert_array_equal(masked, (n_used > 0) & (n_used < applied))
+    assert not np.any(masked & (state == MEASURED))
+
+
+@pytest.mark.parametrize("n_cameras, min_cameras_to_keep", [(4, 2), (2, 3), (2, 2)])
+def test_with_the_gate_off_the_output_equals_filter_trajectories_exactly(n_cameras, min_cameras_to_keep):
+    points, camera_state, _ = random_input(5, n_cameras=n_cameras)
+    filtered, state, dropped, masked = gate_and_filter_trajectories(points, camera_state, FPS, 0.2, CUTOFF_HZ,
+                                                                    ORDER, MIN_SAMPLES, min_cameras_to_keep)
+    expected = filter_trajectories(points, FPS, 0.2, CUTOFF_HZ, ORDER, MIN_SAMPLES)
+    assert not masked.any()
+    np.testing.assert_array_equal(filtered, expected[0])                     # NaN where NaN, else bit for bit
+    np.testing.assert_array_equal(state, expected[1])
+    np.testing.assert_array_equal(dropped, expected[2])
+
+
+def test_points_and_camera_state_that_disagree_are_refused():
+    points = line(20)[:, None, None]
+    camera_state = camera_state_for(np.full((20, 1, 1), 3), 4)
+    camera_state[5, 0, :, 0] = AVAILABLE_NOT_USED                            # a solved point with no camera used
+    with pytest.raises(ValueError, match="disagree"):
+        gate_and_filter_trajectories(points, camera_state, FPS, 0.2, CUTOFF_HZ, ORDER, MIN_SAMPLES, 3)
+    with pytest.raises(ValueError, match="camera_state must have shape"):
+        gate_and_filter_trajectories(points, camera_state[:, :, :, :0], FPS, 0.2, CUTOFF_HZ, ORDER, MIN_SAMPLES, 3)
