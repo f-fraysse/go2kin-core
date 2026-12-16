@@ -593,3 +593,20 @@ def test_four_stages_changed_pose3d_filt_parameter_reruns_pose3d_filt_only(two_c
     for name in ("pose2d.h5", "ids.h5", "pose3d.h5", "records/pose2d.json", "records/ids.json", "records/pose3d.json"):
         assert after[name] == before[name]
     assert after["pose3d_filt.h5"] != before["pose3d_filt.h5"]
+
+
+def test_four_stages_changed_min_cameras_to_keep_reruns_pose3d_filt_only(two_cameras):
+    call(two_cameras, stages=FOUR_STAGES, sync=two_cameras.sync)
+    before = snapshot(two_cameras.run)
+    result = call(two_cameras, stages=FOUR_STAGES, sync=two_cameras.sync,
+                  config={"pose3d_filt": {"min_cameras_to_keep": 4}})
+    assert outcomes(result) == {"pose2d": ("skipped", None), "ids": ("skipped", None), "pose3d": ("skipped", None),
+                                "pose3d_filt": ("ran", "fingerprint differs")}
+    record = result["pose3d_filt"]["record"]
+    assert record.parameters["min_cameras_to_keep"] == {"value": 4, "source": "user"}
+    assert (record.qa["n_cameras"], record.qa["min_cameras_to_keep_applied"]) == (2, 2)   # 2 cameras: nothing masked
+    assert all(person["samples"]["masked_below_min_cameras"] == 0 for person in record.qa["persons"])
+    after = snapshot(two_cameras.run)
+    for name in ("pose2d.h5", "ids.h5", "pose3d.h5", "records/pose2d.json", "records/ids.json", "records/pose3d.json"):
+        assert after[name] == before[name]
+    assert after["records/pose3d_filt.json"] != before["records/pose3d_filt.json"]

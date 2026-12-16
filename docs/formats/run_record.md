@@ -666,7 +666,7 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
 | --- | --- |
 | `inputs` | `pose3d`: `{file: "pose3d.h5", sha256}`. A failed record lists it only if it was hashed before the failure. pose3d_filt reads no video, calibration or sync. |
 | `outputs` | `pose3d_filt`: `{file: "pose3d_filt.h5", sha256}` |
-| `parameters` | `cutoff_hz` (Hz, the nominal single-pass cut-off), `max_gap_s` (seconds). Defaults and reasons: `docs/parameters.md`. |
+| `parameters` | `cutoff_hz` (Hz, the nominal single-pass cut-off), `max_gap_s` (seconds), `min_cameras_to_keep` (cameras; since 17 Dec 2026, spec 0.2). Defaults and reasons: `docs/parameters.md`. |
 | `fixed` | `filter_order`, `min_fragment_samples` (`FIXED["pose3d_filt"]`). Each `{value, source}` (`docs/parameters.md`). |
 | `models` | `{}` |
 | `software` | `go2kin_core`, `git_commit`, `git_dirty`, `python`, `numpy`, `h5py`, `scipy` (module versions) |
@@ -678,13 +678,15 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
 | Field | Meaning |
 | --- | --- |
 | `n_frames`, `fps`, `n_persons`, `n_keypoints` | F, P and K of the file, and the common frame rate (Hz), from `pose3d.h5` |
+| `n_cameras` | the cameras of the trial: the length of the camera axis of `pose3d.h5` |
+| `min_cameras_to_keep_applied` | the minimum applied by the camera gate, cameras: `min(min_cameras_to_keep, n_cameras)` |
 | `max_gap_frames` | the longest gap filled, frames: floor(`max_gap_s` × `fps`) |
 | `persons` | one entry per person of the file, in its order; each holds the four fields below |
-| `samples` | `measured`: samples in state 1; `interpolated`: samples in state 2; `dropped_in_short_fragments`: points of `pose3d.h5` that are state 0 in the output (dropped with a fragment shorter than `min_fragment_samples`) |
+| `samples` | `masked_below_min_cameras`: solved points of `pose3d.h5` set missing by the camera gate (some of them may come back as interpolated); `measured`: samples in state 1; `interpolated`: samples in state 2; `dropped_in_short_fragments`: points of `pose3d.h5` that passed the gate and are state 0 in the output (dropped with a fragment shorter than `min_fragment_samples`). So, per person, the solved points of `pose3d.h5` = `masked_below_min_cameras` + `measured` + `dropped_in_short_fragments`. Records of spec 0.1 (before 17 Dec 2026) have no gate and no `masked_below_min_cameras`; their `dropped_in_short_fragments` counts every point of `pose3d.h5` that is state 0 in the output. |
 | `fragments_dropped` | fragments set missing because they were shorter than `min_fragment_samples` (after the gap fill) |
 | `raw_minus_filtered_rms_m` | the quality measure: per frame, the RMS over the keypoints in state 1 of the 3D distance between the point of `pose3d.h5` and the filtered point (metres; interpolated samples are left out). `median`, `p95` (95th percentile) and `max` over the frames that have a value, and `max_frame`, the common frame of the maximum (the first, if tied). Computed from the two files' values as written (float32, read as float64), so a reader gets the same numbers. `null` when the person has no frame with a value. A fast real movement also raises it: a peak means "look here", not "error". |
 
-**Fingerprint:** the SHA-256 of `pose3d.h5`; the parameter values; the `fixed` values (without their sources); `spec_version`; no model hashes; and the version of `scipy` (the filter) (`FINGERPRINT_LIBRARIES`). A change upstream that changes `pose3d.h5` therefore reruns pose3d_filt; a changed `cutoff_hz` or `max_gap_s` reruns pose3d_filt only.
+**Fingerprint:** the SHA-256 of `pose3d.h5`; the parameter values; the `fixed` values (without their sources); `spec_version`; no model hashes; and the version of `scipy` (the filter) (`FINGERPRINT_LIBRARIES`). A change upstream that changes `pose3d.h5` therefore reruns pose3d_filt; a changed `cutoff_hz`, `max_gap_s` or `min_cameras_to_keep` reruns pose3d_filt only.
 
 **Warnings:** none of its own. A failed run adds the error (`"<error type>: <message>"`); a `cutoff_hz` at or above half the frame rate of `pose3d.h5` is such a failure, with the fingerprint and `inputs` filled.
 

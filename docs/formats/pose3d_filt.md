@@ -2,25 +2,29 @@
 
 ## Purpose
 
-The pose3d_filt stage (gap fill and filter) writes one `pose3d_filt.h5` per run. It holds the 3D points of `pose3d.h5` with short gaps filled and the noise from frame to frame low-pass filtered, and it says which samples are measured and which are interpolated. It reads `pose3d.h5` only.
+The pose3d_filt stage (camera gate, gap fill and filter) writes one `pose3d_filt.h5` per run. It holds the 3D points of `pose3d.h5` that were solved from enough cameras, with short gaps filled and the noise from frame to frame low-pass filtered, and it says which samples are measured and which are interpolated. It reads `pose3d.h5` only: its points, its `camera_state` and its camera axis.
 
 Two words used below:
 
 - A **trajectory** is one keypoint of one person over the whole trial, `points[:, p, k]`, gaps included.
 - A **fragment** is a set of consecutive frames in which a trajectory has a value. Gaps cut a trajectory into fragments.
 
-For each trajectory, the three coordinates handled alike, the stage works in this order (`pipeline/pose3d_filt_stage.py`, methods in `methods/pose3d_filt_methods.py`):
+The stage works in this order (`pipeline/pose3d_filt_stage.py`, methods in `methods/pose3d_filt_methods.py`):
+
+0. **The camera gate, first, on every point.** The cameras used for a point are those whose `camera_state` is 2 in `pose3d.h5`. The minimum applied is `min(min_cameras_to_keep, number of cameras of the trial)`; the cameras of the trial are the camera axis of `pose3d.h5` (the same as `ids.h5`), not the cameras that saw the person in that frame. A solved point with fewer cameras used than the minimum applied is set missing. With the default of 3, a 4-camera recording loses its points solved from 2 cameras, and a 2-camera recording loses nothing (the minimum applied is 2). With `min_cameras_to_keep` = 2 the gate is off: every solved point has at least 2 cameras. The gate comes before the gap fill and the filter: the filter would spread a fault at a 2-camera point into the neighbouring samples, and the gap fill can replace a short stretch of masked points from points seen by enough cameras. `pose3d.h5` is not changed; it stays the full record of what could be solved.
+
+Then, for each trajectory, the three coordinates handled alike:
 
 1. **Fill short gaps.** A gap is a set of consecutive missing frames between two frames that have a value. A gap of at most `max_gap_frames` frames is filled by linear interpolation between the frame before it and the frame after it. `max_gap_frames` is `max_gap_s` × the frame rate, rounded down (a product within 1e-9 of a whole number counts as that number, so 0.29 s at 100 fps gives 29 frames). Longer gaps stay missing.
 2. **Drop short fragments.** After the fill, every fragment shorter than `min_fragment_samples` (10) is set missing. Filled samples count towards a fragment's length. A dropped fragment can contain filled samples; they are dropped with it. No second fill follows.
 3. **Filter each remaining fragment alone** with a Butterworth low-pass of order `filter_order` (2) at `cutoff_hz`, run forward and backward (`scipy.signal.butter`, then `scipy.signal.filtfilt` with its default padding), so the filter adds no lag. Each fragment is filtered on its own: no value crosses a gap. `min_fragment_samples` is 10 because `filtfilt`'s default padding needs more than 9 samples for this filter.
-4. **Each sample gets a state:** 0 missing, 1 measured (a point of `pose3d.h5`, filtered), 2 interpolated (filled in step 1, then filtered). A point of `pose3d.h5` dropped in step 2 has state 0.
+4. **Each sample gets a state:** 0 missing, 1 measured (a point of `pose3d.h5` that passed the gate, filtered), 2 interpolated (filled in step 1, then filtered). A point of `pose3d.h5` set missing by the gate and not filled, or dropped in step 2, has state 0. A point that `pose3d.h5` solved from too few cameras can come back as state 2, when it lies in a gap short enough to fill: its value is then the interpolation, not the point of `pose3d.h5`.
 
 `cutoff_hz` is the nominal value of one pass of the filter, not corrected for the second pass: at 12 Hz and 100 fps the -3 dB point of the whole filter is about 9.6 Hz.
 
 The stage does not:
 
-- **remove outliers.** A wrong point of `pose3d.h5` is filtered like any other; filtering reduces a spike, it does not remove it.
+- **remove outliers.** The camera gate looks only at how many cameras a point was solved from, not at its value. A wrong point of `pose3d.h5` that passes the gate is filtered like any other; filtering reduces a spike, it does not remove it.
 - **extrapolate.** Nothing is filled before a trajectory's first value or after its last.
 - **trim the timeline.** The file has the frames and persons of `pose3d.h5`, even where every point is missing.
 
@@ -54,7 +58,7 @@ pose3d_filt.h5
 | Dataset | Type | Shape | Meaning | Missing |
 | --- | --- | --- | --- | --- |
 | `points` | float32 | (F, P, K, 3) | Filtered position of keypoint k of person p in frame f: x, y, z, metres, world frame of `calibration.json` | NaN: state 0 |
-| `state` | uint8 | (F, P, K) | 0 = missing; 1 = measured (a point of `pose3d.h5`, filtered); 2 = interpolated (a filled gap, filtered) | — |
+| `state` | uint8 | (F, P, K) | 0 = missing (also a point of `pose3d.h5` set missing by the camera gate and not filled); 1 = measured (a point of `pose3d.h5` that passed the gate, filtered); 2 = interpolated (a filled gap, filtered; it may replace points that `pose3d.h5` solved from too few cameras) | — |
 
 Datasets are chunked along frames and gzip-compressed, as in `pose3d.h5`.
 

@@ -80,6 +80,14 @@ DEFAULTS = {
         # Seconds, the longest gap filled by linear interpolation. OpenCap fills gaps shorter than 0.2 s; Pose2Sim's
         # default of 20 frames is 0.2 s at 100 fps. In seconds so that it does not depend on the frame rate.
         "max_gap_s": 0.2,
+        # Cameras; provisional. A point of pose3d.h5 solved from fewer cameras is set missing before the gap fill.
+        # The minimum applied is min(min_cameras_to_keep, cameras of the trial), so a 2-camera recording keeps its
+        # points. Two cameras cannot check themselves (see pose3d's min_cameras_to_solve). Session 7a: 87 % of the
+        # frame-to-frame jumps above 15 m/s were on points solved from 2 cameras. Applied before the gap fill and
+        # the filter, so that the filter does not spread a 2-camera fault into its neighbours and short stretches
+        # are filled from points seen by 3 or more cameras. 2 keeps every solved point. Ours (Francois,
+        # 17 Dec 2026). To be supported on public datasets against marker data.
+        "min_cameras_to_keep": 3,
     },
 }
 
