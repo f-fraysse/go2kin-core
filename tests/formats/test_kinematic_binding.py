@@ -11,6 +11,7 @@ from go2kin_core.formats.kinematic_binding import (
     MarkerTask,
     Measurement,
     binding_json_from_dict,
+    check_binding_against_pose,
     find_kinematic_binding,
     load_kinematic_binding,
     read_ik_setup,
@@ -19,6 +20,8 @@ from go2kin_core.formats.kinematic_binding import (
     read_scaling_setup,
 )
 from go2kin_core.formats.model_facts import find_model_facts
+from go2kin_core.formats.pose3d_filt_formats import read_pose3d_filt
+from go2kin_core.formats.run_record import read_run_record
 
 POSE_SHA = "21bdaefd1a9b7934160987e754d8eca191bc44cccbfa3ba2ef71142c6dd05a9a"   # RTMPose-x HALPE_26 facts
 SHIPPED = "halpe26_rlu2023"
@@ -364,6 +367,160 @@ def test_find_unknown_binding():
         find_kinematic_binding("nope")
 
 
+# ---- the binding against itself: one test per rule, each breaking exactly that rule -------------------
+
+def _refused(folder):
+    """The message of the ValueError raised when loading the folder."""
+    with pytest.raises(ValueError) as info:
+        load_kinematic_binding(folder)
+    return str(info.value)
+
+
+def _toy_markers(**replace):
+    """Marker XML strings of the toy set; replace maps a name to its new XML, or None to drop it."""
+    out = []
+    for name, body in TOY_MARKERS.items():
+        if name in replace:
+            if replace[name] is not None:
+                out.append(replace[name])
+        else:
+            out.append(marker_xml(name, body))
+    return out
+
+
+def test_rule1_model_hash(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy")
+    path = folder / "toy.osim"
+    path.write_bytes(path.read_bytes().replace(b'name="toy"', b'name="toY"'))   # one byte changed
+    message = _refused(folder)
+    assert message.startswith("kinematic binding 'toy_binding': toy.osim: SHA-256: is ")
+    assert "binding.json says" in message
+
+
+def test_rule2_marker_not_in_ik_keypoints(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", markers=_toy_markers() + [marker_xml("p9", "link_a")])
+    assert _refused(folder) == ("kinematic binding 'toy_binding': markers.xml: marker 'p9': "
+                                "is not in ik_keypoints of binding.json")
+
+
+def test_rule2_marker_missing(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", markers=_toy_markers(p2=None))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': markers.xml: marker 'p2': "
+                                "is missing: 'p2' is in ik_keypoints of binding.json")
+
+
+def test_rule2_marker_repeated(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", markers=_toy_markers() + [marker_xml("p1", "base")])
+    assert _refused(folder) == "kinematic binding 'toy_binding': markers.xml: marker 'p1': is repeated"
+
+
+def test_rule2_parent_body_not_in_model(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", markers=_toy_markers(p3=marker_xml("p3", "link_c")))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': markers.xml: marker 'p3': "
+                                "parent body 'link_c' is not a body of toy.osim")
+
+
+def _toy_measurements(trunk_pairs=(("p0", "p1"),), trunk_bodies=("base",), limb_bodies=("link_a", "link_b")):
+    return [measurement_xml("trunk", list(trunk_pairs), list(trunk_bodies)),
+            measurement_xml("limb", [("p1", "p2"), ("p2", "p3")], list(limb_bodies))]
+
+
+def test_rule3_pair_with_one_marker_twice(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", measurements=_toy_measurements(trunk_pairs=[("p0", "p0")]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': scaling_setup.xml: "
+                                "measurement 'trunk': pair (p0, p0): uses the same marker twice")
+
+
+def test_rule3_pair_with_unknown_marker(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", measurements=_toy_measurements(trunk_pairs=[("p0", "q0")]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': scaling_setup.xml: "
+                                "measurement 'trunk': pair (p0, q0): marker 'q0' is not a marker of markers.xml")
+
+
+def test_rule3_scaled_body_not_in_model(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", measurements=_toy_measurements(trunk_bodies=["base", "head"]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': scaling_setup.xml: "
+                                "measurement 'trunk': body 'head': is not a body of toy.osim")
+
+
+def test_rule3_body_scaled_twice(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", measurements=_toy_measurements(trunk_bodies=["base", "link_a"]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': scaling_setup.xml: body 'link_a': "
+                                "is scaled by 2 measurements: ['trunk', 'limb']")
+
+
+def test_rule3_body_not_scaled(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", measurements=_toy_measurements(limb_bodies=["link_a"]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': scaling_setup.xml: body 'link_b': "
+                                "is scaled by no measurement")
+
+
+def _toy_tasks(marker_names=tuple(TOY_MARKERS), coordinate="angle_a"):
+    return [marker_task_xml(n) for n in marker_names] + [coordinate_task_xml(coordinate)]
+
+
+def test_rule4_marker_task_for_unknown_marker(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", tasks=_toy_tasks(marker_names=list(TOY_MARKERS) + ["q1"]))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': ik_setup.xml: marker task 'q1': "
+                                "names no marker of markers.xml")
+
+
+def test_rule4_marker_without_task(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", tasks=_toy_tasks(marker_names=["p0", "p1", "p3"]))
+    assert _refused(folder) == "kinematic binding 'toy_binding': ik_setup.xml: marker 'p2': has no marker task"
+
+
+def test_rule4_marker_with_two_tasks(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", tasks=_toy_tasks(marker_names=list(TOY_MARKERS) + ["p0"]))
+    assert _refused(folder) == "kinematic binding 'toy_binding': ik_setup.xml: marker 'p0': has 2 marker tasks"
+
+
+def test_rule4_coordinate_task_for_unknown_coordinate(tmp_path):
+    folder = write_toy_binding(tmp_path / "toy", tasks=_toy_tasks(coordinate="angle_c"))
+    assert _refused(folder) == ("kinematic binding 'toy_binding': ik_setup.xml: coordinate task 'angle_c': "
+                                "is not a coordinate of toy.osim")
+
+
+# ---- the binding against pose data ---------------------------------------------------------------
+
+TOY_POSE_NAMES = ["q0", "p0", "p1", "q1", "p2", "p3"]
+
+
+def test_against_pose_passes(tmp_path):
+    binding = load_kinematic_binding(write_toy_binding(tmp_path / "toy"))
+    check_binding_against_pose(binding, "TOY_6", TOY_POSE_NAMES)
+
+
+def test_rule5_keypoint_set(tmp_path):
+    binding = load_kinematic_binding(write_toy_binding(tmp_path / "toy"))
+    with pytest.raises(ValueError) as info:
+        check_binding_against_pose(binding, "TOY_7", TOY_POSE_NAMES)
+    assert str(info.value) == ("kinematic binding 'toy_binding': binding.json: keypoint_set: "
+                               "'TOY_6' does not match the pose model's 'TOY_7'")
+
+
+def test_rule6_ik_keypoint_not_in_pose_file(tmp_path):
+    binding = load_kinematic_binding(write_toy_binding(tmp_path / "toy"))
+    with pytest.raises(ValueError) as info:
+        check_binding_against_pose(binding, "TOY_6", ["q0", "p0", "p1", "q1", "p3"])
+    assert str(info.value) == ("kinematic binding 'toy_binding': binding.json: ik_keypoints: 'p2': "
+                               "is not a keypoint of the pose file")
+
+
+def test_rule6_pose_keypoint_unknown_to_binding(tmp_path):
+    binding = load_kinematic_binding(write_toy_binding(tmp_path / "toy"))
+    with pytest.raises(ValueError) as info:
+        check_binding_against_pose(binding, "TOY_6", TOY_POSE_NAMES + ["r0"])
+    assert str(info.value) == ("kinematic binding 'toy_binding': binding.json: keypoint 'r0' of the pose file: "
+                               "is in neither ik_keypoints nor keypoints_without_task")
+
+
+def test_rule6_head_keypoints_need_not_be_in_pose_file(tmp_path):
+    # keypoints_without_task may be absent from the pose file: they are not used
+    binding = load_kinematic_binding(write_toy_binding(tmp_path / "toy"))
+    check_binding_against_pose(binding, "TOY_6", ["p0", "p1", "p2", "p3"])
+
+
 # ---- the shipped binding -------------------------------------------------------------------------
 
 MARKER_BODIES = {
@@ -417,6 +574,7 @@ def test_shipped_keypoints_match_the_pose_model(shipped):
     assert set(shipped.ik_keypoints) | set(shipped.keypoints_without_task) == set(names)
     assert len(shipped.ik_keypoints) + len(shipped.keypoints_without_task) == len(names)
     assert shipped.keypoints_without_task == ["nose", "left_eye", "right_eye", "left_ear", "right_ear", "head"]
+    check_binding_against_pose(shipped, facts["keypoint_set"], names)
 
 
 def test_shipped_scaling_setup(shipped):
@@ -429,6 +587,20 @@ def test_shipped_ik_setup(shipped):
     assert sorted(t.name for t in shipped.marker_tasks) == sorted(MARKER_BODIES)
     assert all(t.weight == 1.0 for t in shipped.marker_tasks)
     assert shipped.coordinate_tasks == [CoordinateTask("lumbar_extension", 0.1, "default_value", 0.0)]
+
+
+REGRESSION_TRIALS = ["walk_001", "walk_multiperson_001", "P01_test_new_sync", "P01_180COD_001", "MTC_footy_mark_002"]
+REGRESSION_RUN = "pose2d_interval4_boxfix"
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("trial", REGRESSION_TRIALS)
+def test_shipped_binding_against_regression_pose_data(shipped, regression_dir, trial):
+    run = regression_dir / trial / "runs" / REGRESSION_RUN
+    keypoint_set = read_run_record(run / "records" / "pose2d.json").models["pose"]["keypoint_set"]
+    names = read_pose3d_filt(run / "pose3d_filt.h5").keypoint_names
+    assert len(names) == 26
+    check_binding_against_pose(shipped, keypoint_set, names)
 
 
 FILE_TAG = re.compile(r"(_file|results_directory)$")

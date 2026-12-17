@@ -119,6 +119,31 @@ For a coordinate task with `value_type` `default_value`, the target is the coord
 
 A file that cannot be read, is not well-formed XML, or lacks an element the core reads raises a `ValueError` naming the file and the element. An example is `.../markers.xml: OpenSimDocument/MarkerSet/objects/Marker[left_elbow]/socket_parent_frame: missing element`.
 
+## Rules
+
+Each broken rule raises a `ValueError` naming the binding, the file and the entry. An example is `kinematic binding 'halpe26_rlu2023': markers.xml: marker 'left_elbow': parent body 'humerus_x' is not a body of RajagopalLaiUhlrich2023.osim`.
+
+**`binding.json`** (`read_binding_json`, `binding_json_from_dict`):
+
+- Every field of the table is required; unknown fields are rejected.
+- `kind` is `go2kin.kinematic_binding` and `schema_version` is `0.1`.
+- Every string is non-empty. `sha256` is 64 lower-case hexadecimal characters. Every file name is a bare name (no `/`, `\` or `:`), so a binding cannot point outside its folder.
+- `ik_keypoints` is non-empty. No name is repeated within `ik_keypoints`, within `keypoints_without_task.value`, or across the two.
+
+**The binding against itself** (`check_kinematic_binding`, run by `load_kinematic_binding` and `find_kinematic_binding`):
+
+1. The `.osim` file has the SHA-256 written in `binding.json`.
+2. The markers of the marker file are exactly the names of `ik_keypoints`, none repeated. Every marker's parent body is a body of the model.
+3. Every pair of the scaling setup uses two different markers of the set. Every body it scales is a body of the model. Every body of the model is scaled by exactly one measurement.
+4. Every marker task of the IK setup names a marker of the set, and every marker of the set has exactly one task. Every coordinate task names a coordinate of the model.
+
+**The binding against pose data** (`check_binding_against_pose(binding, keypoint_set, keypoint_names)`). The scaling step and the `ik` stage call it with the pose model's keypoint set and the keypoint names of the pose file, in their order.
+
+5. The binding's `keypoint_set` equals the pose model's.
+6. Every name of `ik_keypoints` is a keypoint of the pose file, and every keypoint of the pose file is in `ik_keypoints` or in `keypoints_without_task`. A keypoint the binding does not know is an error. A name of `keypoints_without_task` may be absent from the pose file.
+
+The rules do not check that a scaled model belongs to the binding. That check comes with the scaling step, which writes the record it reads.
+
 ## Adding a binding
 
 For another keypoint set or another kinematic model:
@@ -138,10 +163,16 @@ Python, with go2kin-core:
 ```python
 from go2kin_core.formats.kinematic_binding import find_kinematic_binding, load_kinematic_binding
 
+from go2kin_core.formats.kinematic_binding import check_binding_against_pose
+from go2kin_core.formats.pose3d_filt_formats import read_pose3d_filt
+
 binding = find_kinematic_binding("halpe26_rlu2023")     # shipped; checked against itself
 binding.model_file                                       # absolute path of the .osim
 [(m.name, m.body) for m in binding.markers]              # ("neck", "torso"), ...
 {m.name: m.bodies for m in binding.measurements}         # {"torso": ["torso"], "arm": [...], ...}
+
+names = read_pose3d_filt(run / "pose3d_filt.h5").keypoint_names
+check_binding_against_pose(binding, "HALPE_26", names)   # the pose model's keypoint_set (its facts file)
 
 other = load_kinematic_binding("/abs/path/to/a/binding_folder")
 ```

@@ -21,6 +21,10 @@ The OpenSim files are read with xml.etree.ElementTree, and only for what the
 checks need; OpenSim itself is not imported. Shipped bindings live in the
 package folder go2kin_core/kinematic_models/<folder>/ and are found by the
 name written in their binding.json, not by the folder's name.
+
+Two checks: check_kinematic_binding (the files against one another; run by the
+loader, so a broken folder is never returned) and check_binding_against_pose
+(the binding against the keypoint set and names of the pose data).
 """
 
 import json
@@ -40,6 +44,7 @@ from go2kin_core.formats._json import (
     fail,
     load_json,
 )
+from go2kin_core.formats.hashing import sha256_file
 from go2kin_core.formats.model_facts import SHA256_PATTERN
 
 KIND = "go2kin.kinematic_binding"
@@ -354,6 +359,118 @@ def read_ik_setup(path):
     return marker_tasks, coordinate_tasks
 
 
+# ---- the checks ----------------------------------------------------------------------------------
+
+def _refuse(binding, file, entry, problem):
+    """Raise ValueError naming the binding, the file and the entry."""
+    raise ValueError(f"kinematic binding {binding.name!r}: {file}: {entry}: {problem}")
+
+
+def check_kinematic_binding(binding):
+    """Check that the files of a binding belong together (rules 1 to 4 of docs/formats/kinematic_binding.md).
+
+    1. The .osim file has the SHA-256 written in binding.json.
+    2. The markers are exactly the names of ik_keypoints, none repeated; every marker's
+       parent body is a body of the model.
+    3. Every pair of the scaling setup uses two different markers of the set; every body it
+       scales is a body of the model; every body of the model is scaled by exactly one measurement.
+    4. Every marker task of the IK setup names a marker of the set, and every marker has exactly
+       one task; every coordinate task names a coordinate of the model.
+
+    binding : KinematicBinding
+    Raises ValueError naming the binding, the file and the entry at the first broken rule.
+    """
+    model = binding.model_file.name
+    markers_file = binding.markers_file.name
+    scaling_file = binding.scaling_setup_file.name
+    ik_file = binding.ik_setup_file.name
+    bodies = set(binding.model_bodies)
+
+    # 1. the model file is the one binding.json names
+    expected = binding.data["kinematic_model"]["sha256"]
+    digest = sha256_file(binding.model_file)
+    if digest != expected:
+        _refuse(binding, model, "SHA-256", f"is {digest}, {BINDING_FILE} says {expected}")
+
+    # 2. markers: exactly ik_keypoints, each on a body of the model
+    markers = set()
+    for marker in binding.markers:
+        entry = f"marker {marker.name!r}"
+        if marker.name in markers:
+            _refuse(binding, markers_file, entry, "is repeated")
+        markers.add(marker.name)
+        if marker.name not in binding.ik_keypoints:
+            _refuse(binding, markers_file, entry, f"is not in ik_keypoints of {BINDING_FILE}")
+        if marker.body not in bodies:
+            _refuse(binding, markers_file, entry, f"parent body {marker.body!r} is not a body of {model}")
+    for name in binding.ik_keypoints:
+        if name not in markers:
+            _refuse(binding, markers_file, f"marker {name!r}", f"is missing: {name!r} is in ik_keypoints of {BINDING_FILE}")
+
+    # 3. scaling: pairs of two different markers; each body of the model scaled by exactly one measurement
+    scaled_by = {}
+    for measurement in binding.measurements:
+        for a, b in measurement.pairs:
+            entry = f"measurement {measurement.name!r}: pair ({a}, {b})"
+            if a == b:
+                _refuse(binding, scaling_file, entry, "uses the same marker twice")
+            for name in (a, b):
+                if name not in markers:
+                    _refuse(binding, scaling_file, entry, f"marker {name!r} is not a marker of {markers_file}")
+        for body in measurement.bodies:
+            if body not in bodies:
+                _refuse(binding, scaling_file, f"measurement {measurement.name!r}: body {body!r}",
+                        f"is not a body of {model}")
+            scaled_by.setdefault(body, []).append(measurement.name)
+    for body in binding.model_bodies:
+        by = scaled_by.get(body, [])
+        if len(by) != 1:
+            problem = "is scaled by no measurement" if not by else f"is scaled by {len(by)} measurements: {by}"
+            _refuse(binding, scaling_file, f"body {body!r}", problem)
+
+    # 4. IK tasks: one per marker; coordinate tasks on coordinates of the model
+    n_tasks = {}
+    for task in binding.marker_tasks:
+        if task.name not in markers:
+            _refuse(binding, ik_file, f"marker task {task.name!r}", f"names no marker of {markers_file}")
+        n_tasks[task.name] = n_tasks.get(task.name, 0) + 1
+    for marker in binding.markers:
+        n = n_tasks.get(marker.name, 0)
+        if n != 1:
+            _refuse(binding, ik_file, f"marker {marker.name!r}",
+                    "has no marker task" if n == 0 else f"has {n} marker tasks")
+    coordinates = set(binding.model_coordinates)
+    for task in binding.coordinate_tasks:
+        if task.name not in coordinates:
+            _refuse(binding, ik_file, f"coordinate task {task.name!r}", f"is not a coordinate of {model}")
+
+
+def check_binding_against_pose(binding, keypoint_set, keypoint_names):
+    """Check that a binding fits the pose data (rules 5 and 6 of docs/formats/kinematic_binding.md).
+
+    5. The binding's keypoint_set equals the pose model's.
+    6. Every name of ik_keypoints is a keypoint of the pose file, and every keypoint of the pose
+       file is in ik_keypoints or in keypoints_without_task.
+
+    binding        : KinematicBinding
+    keypoint_set   : str, keypoint set of the pose model (its model facts' keypoint_set)
+    keypoint_names : sequence of str, keypoint names of the pose file, in its order
+    Raises ValueError naming the binding, binding.json and the entry at the first broken rule.
+    """
+    if binding.keypoint_set != keypoint_set:
+        _refuse(binding, BINDING_FILE, "keypoint_set",
+                f"{binding.keypoint_set!r} does not match the pose model's {keypoint_set!r}")
+    pose_names = [str(n) for n in keypoint_names]
+    for name in binding.ik_keypoints:
+        if name not in pose_names:
+            _refuse(binding, BINDING_FILE, f"ik_keypoints: {name!r}", "is not a keypoint of the pose file")
+    known = set(binding.ik_keypoints) | set(binding.keypoints_without_task)
+    for name in pose_names:
+        if name not in known:
+            _refuse(binding, BINDING_FILE, f"keypoint {name!r} of the pose file",
+                    "is in neither ik_keypoints nor keypoints_without_task")
+
+
 # ---- loading and finding -----------------------------------------------------------------------
 
 def load_kinematic_binding(folder):
@@ -373,7 +490,7 @@ def load_kinematic_binding(folder):
     bodies, coordinates = read_model_names(model_file)
     measurements, marker_placer_apply = read_scaling_setup(scaling_setup_file)
     marker_tasks, coordinate_tasks = read_ik_setup(ik_setup_file)
-    return KinematicBinding(
+    binding = KinematicBinding(
         name=data["name"], keypoint_set=data["keypoint_set"], folder=folder,
         model_file=model_file, markers_file=markers_file, scaling_setup_file=scaling_setup_file,
         ik_setup_file=ik_setup_file, ik_keypoints=list(data["ik_keypoints"]),
@@ -381,6 +498,8 @@ def load_kinematic_binding(folder):
         model_bodies=bodies, model_coordinates=coordinates, markers=read_markers(markers_file),
         measurements=measurements, marker_placer_apply=marker_placer_apply,
         marker_tasks=marker_tasks, coordinate_tasks=coordinate_tasks, data=data)
+    check_kinematic_binding(binding)
+    return binding
 
 
 def packaged_bindings_folder():
