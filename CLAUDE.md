@@ -74,7 +74,7 @@ A new stage joins three places: runner.STAGES, config.SECTION_VALIDATORS, and DE
 
 ## Environment
 
-- Development happens in the conda env `go2kin-core` (Python 3.11), which holds only this package's dependencies. Never OpenSim, Caliscope or app code.
+- Development happens in the conda env `go2kin-core` (Python 3.11), which holds only this package's dependencies. Never Caliscope or app code.
 - Your shell may not have the env activated. Run every Python, pip and pytest command through the env's interpreter by full path (Francois gives it in the session prompt) or `conda run -n go2kin-core ...`. Never a bare `python` or `pip`.
 - New dependencies go in `pyproject.toml` and are installed with `pip install -e ".[dev]"`; never install anything ad hoc into the env, and ask before adding a dependency.
 
