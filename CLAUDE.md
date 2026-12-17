@@ -18,7 +18,7 @@ OpenSim (`opensim`) is imported only in the layer-3 modules that need it (the sc
 
 ## Contract
 
-Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (subject.json has its schema here, in layer 2. It is optional: inverse kinematics does not need it.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point is `process_trial(videos, calibration, sync, output_dir, config)` with explicit paths; `calibration` and `sync` may be `None` when no stage that runs reads them. Each file schema is defined once, in layer 2. Besides `process_trial`, the scaling step `ik_scale_model(run_dir, person, frames, output_dir, subject=None, binding=...)` is a separate call; it writes a model folder (`docs/formats/ik_scale.md`), which `process_trial` takes through its `models` argument and the `ik` stage reads after `check_ik_scale_folder`.
+Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (subject.json has its schema here, in layer 2. It is optional: inverse kinematics does not need it.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point is `process_trial(videos, calibration, sync, output_dir, config, models=None)` with explicit paths; `calibration` and `sync` may be `None` when no stage that runs reads them. Each file schema is defined once, in layer 2. Besides `process_trial`, the scaling step `ik_scale_model(run_dir, person, frames, output_dir, subject=None, binding=...)` is a separate call; it writes a model folder (`docs/formats/ik_scale.md`), which `process_trial` takes through its `models` argument and the `ik` stage reads after `check_ik_scale_folder`.
 
 ## Style (layer 1 reads like a paper's methods section)
 
@@ -72,7 +72,7 @@ Example of the wanted layer-1 style:
 - One camera model per calibration, applied by one shared function; no stage reimplements or skips it.
 - Trajectory: one triangulated keypoint of one person over the whole trial, gaps included. Fragment: a set of consecutive frames in which a trajectory has a value. A fragment is never called a run (a run is a pipeline run) or a track (a track is a person followed over time in ids).
 
-A new stage joins three places: runner.STAGES, config.SECTION_VALIDATORS, and DEFAULTS / FIXED in pipeline/method_parameters.py.
+A new stage joins three places: runner.STAGES, config.SECTION_VALIDATORS, and DEFAULTS / FIXED in pipeline/method_parameters.py. A stage that takes the scaled models sets `Stage.check_models`; one that writes files beside its output sets `Stage.extra_folder`, so that they are removed and seeded with it.
 
 ## Environment
 

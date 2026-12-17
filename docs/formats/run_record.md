@@ -110,7 +110,7 @@ Code: `pipeline/pose2d_stage.py`. Output: `pose2d.h5` (`pose2d.md`).
  
 **A failed pose2d run:** if one or more cameras fail, `warnings` holds one line per failed camera (`"cam02: <error type>: <message>"`); any other failure gives one line (`"<error type>: <message>"`).
  
-**Example:** the record of the regression run `pose2d_interval1_home` of trial `walk_multiperson_001` (14 Dec 2026, home machine, `spec_version` 0.2, detection interval 1). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. The `ids` example below comes from the run `pose2d_interval1` (lab `pose2d.h5`, 8 Dec 2026); the `pose3d` and `pose3d_filt` examples from the run `pose2d_interval4_boxfix` (17 Dec 2026).
+**Example:** the record of the regression run `pose2d_interval1_home` of trial `walk_multiperson_001` (14 Dec 2026, home machine, `spec_version` 0.2, detection interval 1). The two `models` blocks are abridged (marked `…`): their full content is the facts files in `src/go2kin_core/models/`. The `ids` example below comes from the run `pose2d_interval1` (lab `pose2d.h5`, 8 Dec 2026); the `pose3d` and `pose3d_filt` examples from the run `pose2d_interval4_boxfix` (17 Dec 2026); the `ik` example from the same run of `P01_test_new_sync` (17 Dec 2026).
 
 ```json
 {
@@ -829,3 +829,237 @@ Code: `pipeline/ik_stage.py`. Output: `ik.h5` (`ik.md`), and `ik_opensim/`.
 **Fingerprint:** the SHA-256 of `pose3d_filt.h5`; the SHA-256 of each file of the binding and of each person's `model_scaled.osim` and `ik_scale.json` (`model_hashes`, keyed `kinematic_binding` and `person<p>`); the parameter values; the `fixed` values (without their sources); `spec_version`; and the version of `opensim` (`FINGERPRINT_LIBRARIES`). So a change upstream that changes `pose3d_filt.h5`, another model or another set of persons reruns ik; a changed ik parameter reruns ik only.
 
 **Warnings:** none of its own. A failed run adds the error (`"<error type>: <message>"`): a model folder that fails `check_ik_scale_folder`, a binding that does not fit the pose file, a model for a person row the file does not have, an OpenSim child that fails or runs out of time.
+
+**Example:** the record of the regression run `pose2d_interval4_boxfix` of trial `P01_test_new_sync` (17 Dec 2026, home machine, session 9f, spec_version 0.1; model scaled on frames 270 to 290, no subject), complete.
+
+```json
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.run_record",
+  "stage": "ik",
+  "spec_version": "0.1",
+  "run_id": "pose2d_interval4_boxfix",
+  "status": "completed",
+  "started_at": "2026-12-17T23:32:52+10:30",
+  "finished_at": "2026-12-17T23:33:25+10:30",
+  "duration_s": 33.186203,
+  "inputs": {
+    "pose3d_filt": {
+      "file": "pose3d_filt.h5",
+      "sha256": "6986543707fbef21642fec84acfb8a60b7a1962f1870269fb0ada10f0e7acdd6"
+    },
+    "kinematic_binding": {
+      "binding": {
+        "file": "binding.json",
+        "sha256": "91cc9c1a6ceddf2666e54e93ec12c9682b502b5b219dfd2b35ab5878fad0f8d5"
+      },
+      "kinematic_model": {
+        "file": "RajagopalLaiUhlrich2023.osim",
+        "sha256": "8f30d0b64750b87eb7f705907862590535212b4afd7e919faa3fd7d1683d22ec"
+      },
+      "markers": {
+        "file": "markers.xml",
+        "sha256": "304295d0a4b8dd6db15832f1ccbf85bef43ccda2f9645809534d5ec0dce3c13e"
+      },
+      "scaling_setup": {
+        "file": "scaling_setup.xml",
+        "sha256": "e13991058f339693f37114ad9153a7d3544d3204d1a1873ad69190f225ab42a5"
+      },
+      "ik_setup": {
+        "file": "ik_setup.xml",
+        "sha256": "fed0218acc2c1f4e624698695cc26f561d5eaa1e5798730f265154a2b8454ee2"
+      }
+    },
+    "model_person0": {
+      "model": {
+        "file": "model_scaled.osim",
+        "sha256": "cc18b01fbd4dcfada56b4ce96a7f2781406069e04c08ce937ddfaf57d1318d88"
+      },
+      "record": {
+        "file": "ik_scale.json",
+        "sha256": "545b2c601fcd4312f925249cde2598a018ce28f3236019dae3edead992940efb"
+      }
+    }
+  },
+  "outputs": {
+    "ik": {
+      "file": "ik.h5",
+      "sha256": "f73700d2b581869b36defb33bab4e2caca8559244a011b6e9478a9197ca8f0a4"
+    },
+    "ik_opensim": {
+      "person0_mot": {
+        "file": "ik_opensim_person0.mot",
+        "sha256": "89497229b1dc0d696d1156b3eff6c5b6ede4ec67a2f8550f44c91cff19f555ff"
+      },
+      "person0_osim": {
+        "file": "ik_opensim_person0.osim",
+        "sha256": "8e03cfaab504802af9e9b53f0719cc7073e0b61e19992a6a447c59f6f37078a7"
+      }
+    }
+  },
+  "parameters": {
+    "kinematic_binding": {
+      "value": "halpe26_rlu2023",
+      "source": "default"
+    },
+    "keypoint_weight": {
+      "value": 1.0,
+      "source": "default"
+    },
+    "keypoint_weights": {
+      "value": {},
+      "source": "default"
+    },
+    "lumbar_extension_weight": {
+      "value": 0.1,
+      "source": "default"
+    }
+  },
+  "fixed": {
+    "accuracy": {
+      "value": 1e-05,
+      "source": "OpenSim's default; the value of Pose2Sim, OpenCap and mc-dev"
+    },
+    "constraint_weight": {
+      "value": "infinity",
+      "source": "OpenSim's default: the model's constraints are enforced, not weighed"
+    },
+    "lumbar_extension_target": {
+      "value": 0.0,
+      "source": "set in code, so that it does not depend on the model's default value"
+    },
+    "unclamped_coordinates": {
+      "value": [
+        "pelvis_tilt",
+        "pelvis_list",
+        "pelvis_rotation",
+        "pelvis_tx",
+        "pelvis_ty",
+        "pelvis_tz",
+        "arm_flex_r",
+        "arm_add_r",
+        "arm_rot_r",
+        "arm_flex_l",
+        "arm_add_l",
+        "arm_rot_l"
+      ],
+      "source": "pelvis: the model limits heading to +-90 deg and position to a few metres, tuned for gait in a lab; Pose2Sim's model has no pelvis limits and OpenCap widened them. Shoulder: the model's limits (+-90 deg, -120 to 90 deg, +-90 deg) are reached with the arms overhead and then pull the trunk and pelvis off (session 9b); Pose2Sim's model does not clamp them and OpenCap's sets +-10 rad. No shoulder setting removes the arm problem (sessions 9b and 9c); this one keeps it mostly in the arm"
+    },
+    "locked_coordinates": {
+      "value": {
+        "pro_sup_r": 1.5708,
+        "pro_sup_l": 1.5708
+      },
+      "source": "one keypoint on the forearm cannot observe its rotation; left free, the solver uses it to follow wrist noise. The value is cosmetic. mc-dev locks it; Pagnon et al. 2022 locked it at 90 deg"
+    },
+    "forces_removed": {
+      "value": true,
+      "source": "forces are not used by inverse kinematics; the result is bit-identical and the model loads twice as fast (session 9a). OpenCap removes them"
+    },
+    "frames_solved": {
+      "value": "all IK keypoints present (state 1 or 2)",
+      "source": "Pose2Sim, OpenCap and mc-dev have no rule: each fills or trims its data first so that the solver never sees a missing point. Requiring all keypoints is the equivalent that invents no data. With one keypoint removed the rest of the body moved by more than 10 deg on 59 of 200 frames (session 9a, shoulder clamped), so a looser rule needs its own test"
+    },
+    "first_frame": {
+      "value": "assembled from the model's default pose",
+      "source": "each run of frames starts from the default pose; on the regression trials the first frame's error was 0.75 to 1.17 times its run's median (session 9a)"
+    },
+    "limit_margin": {
+      "value": 1.0,
+      "source": "the solver approaches a limit without reaching it (session 9a)"
+    }
+  },
+  "models": {},
+  "software": {
+    "go2kin_core": "0.1.0.dev0",
+    "git_commit": "dcca3257e8fb90e5fdb6832d57d2ba474b284e42",
+    "git_dirty": false,
+    "python": "3.11.18",
+    "numpy": "2.4.6",
+    "h5py": "3.16.0",
+    "opensim": "4.6"
+  },
+  "execution": {
+    "child_timeout_rule": "60 s + 0.5 s per frame to solve, per person; one child process per person with a model, one after another",
+    "child_timeout_s": {
+      "person0": 495.5
+    }
+  },
+  "fingerprint": "sha256:57a791db4ef3a6b8c331a0f5fffdecba6e119daea653f1c277057b39d153b0f9",
+  "warnings": [],
+  "qa": {
+    "n_frames": 873,
+    "fps": 100.0,
+    "n_persons": 1,
+    "n_keypoints": 26,
+    "n_ik_keypoints": 20,
+    "n_coordinates": 39,
+    "n_bodies": 22,
+    "world_up_axis": "z",
+    "persons": [
+      {
+        "person": 0,
+        "model": {
+          "folder": "inputs/models/person0",
+          "subject_id": null,
+          "model_fit_m": 0.011101330016948682
+        },
+        "frames_with_person": 871,
+        "frames_solved": 871,
+        "runs_of_frames": [
+          [
+            0,
+            870
+          ]
+        ],
+        "fit_error_m": {
+          "median": 0.02664456669915068,
+          "p95": 0.037306436322668335,
+          "max": 0.042944962125725704,
+          "max_frame": 388
+        },
+        "keypoint_error_median_m": {
+          "left_shoulder": 0.025567530450859435,
+          "right_shoulder": 0.027129434529673126,
+          "left_elbow": 0.008688702678457828,
+          "right_elbow": 0.00963999264124908,
+          "left_wrist": 0.008471072473563948,
+          "right_wrist": 0.012092034625229954,
+          "left_hip": 0.014931271240483495,
+          "right_hip": 0.01575437550185091,
+          "left_knee": 0.024191558578884557,
+          "right_knee": 0.020148409070158822,
+          "left_ankle": 0.017314560823826007,
+          "right_ankle": 0.019054867930243954,
+          "neck": 0.02409797679431256,
+          "hip": 0.017508562588829688,
+          "left_big_toe": 0.013193373930663244,
+          "right_big_toe": 0.0098978878600905,
+          "left_small_toe": 0.020273728611828724,
+          "right_small_toe": 0.017968071084732275,
+          "left_heel": 0.05314077140912252,
+          "right_heel": 0.04676811565851786
+        },
+        "frames_at_a_limit": {
+          "hip_flexion_r": 0,
+          "hip_adduction_r": 0,
+          "hip_rotation_r": 90,
+          "knee_angle_r": 7,
+          "ankle_angle_r": 0,
+          "hip_flexion_l": 0,
+          "hip_adduction_l": 0,
+          "hip_rotation_l": 116,
+          "knee_angle_l": 28,
+          "ankle_angle_l": 0,
+          "lumbar_extension": 0,
+          "lumbar_bending": 0,
+          "lumbar_rotation": 0,
+          "elbow_flex_r": 0,
+          "elbow_flex_l": 0
+        },
+        "solve_time_s": 31.30197619786486
+      }
+    ]
+  }
+}
+```
