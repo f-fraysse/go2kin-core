@@ -14,9 +14,11 @@ Every stage has a documented file format, a documented layer-1 function signatur
 
 Layer 4 (project manager, trial.json, capture, calibration with Caliscope, UI) lives in the separate Go2Kin app repo. Nothing here reads trial.json or knows about projects or sessions.
 
+OpenSim (`opensim`) is imported only in the layer-3 modules that need it (the scaling step and the `ik` stage), inside a function that runs in a child process. Never at module level, and never by `import go2kin_core`, the runner or another stage: the module is large and slow to import, and a user who stops at 3D keypoints should not pay for it. `tests/test_package.py` checks this.
+
 ## Contract
 
-Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (subject.json has its schema here, in layer 2. It is optional: inverse kinematics does not need it.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point is `process_trial(videos, calibration, sync, output_dir, config)` with explicit paths; `calibration` and `sync` may be `None` when no stage that runs reads them. Each file schema is defined once, in layer 2.
+Inputs: videos, `calibration.json`, `sync.json`, all keyed by camera ID. (subject.json has its schema here, in layer 2. It is optional: inverse kinematics does not need it.) Outputs: one file per stage plus one JSON run record per stage, in a run folder. The entry point is `process_trial(videos, calibration, sync, output_dir, config)` with explicit paths; `calibration` and `sync` may be `None` when no stage that runs reads them. Each file schema is defined once, in layer 2. Besides `process_trial`, the scaling step `ik_scale_model(run_dir, person, frames, output_dir, subject=None, binding=...)` is a separate call; it writes a model folder (`docs/formats/ik_scale.md`), which `process_trial` takes through its `models` argument and the `ik` stage reads after `check_ik_scale_folder`.
 
 ## Style (layer 1 reads like a paper's methods section)
 
@@ -90,3 +92,4 @@ A new stage joins three places: runner.STAGES, config.SECTION_VALIDATORS, and DE
 - Tests mirror `src/`. Synthetic tests run everywhere; tests on real data are marked `regression` and skip unless `GO2KIN_REGRESSION_DIR` is set.
 - Small commits with clear messages. Run the tests before each commit.
 - When the spec is ambiguous or real data contradicts it, stop and ask.
+- Every OpenSim job runs in a child process whose working folder is a temporary folder, and calls `opensim.Logger.removeFileSink()` before anything else: OpenSim changes the working folder while it loads a model and writes `opensim.log` beside it. An input folder (the packaged binding, a model folder, regression data) is never a working folder.
