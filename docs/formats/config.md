@@ -10,7 +10,7 @@ The file is not the record of a run: each stage's run record holds the values it
  
 ## Conventions
  
-- **Sections are named by function**, like the stages in the code. The keys of a section are the parameters listed for that stage in `docs/parameters.md`, in the units given there. The sections are those of the four stages: `pose2d`, `ids`, `pose3d` and `pose3d_filt`.
+- **Sections are named by function**, like the stages in the code. The keys of a section are the parameters listed for that stage in `docs/parameters.md`, in the units given there. The sections are those of the five stages: `pose2d`, `ids`, `pose3d`, `pose3d_filt` and `ik`. The scaling step (`ik_scale_model`) has no section: it has no parameters.
 - **No header:** no `kind`, no `schema_version`. Unknown sections and unknown parameters are rejected instead, because a misspelt parameter would otherwise be ignored, and the run would use the default without warning.
 - **Execution settings are not here.** `device` and `workers` are call arguments: they describe the machine, not the method.
 - UTF-8, indented by 2 and written atomically when go2kin-core writes it.
@@ -27,6 +27,20 @@ One override (run the detector on every frame; the default is 4):
 }
 ```
  
+Weights of the `ik` stage (every IK keypoint at 1 but the wrists at 0.5, and the lumbar task at 1):
+
+```json
+{
+  "ik": {
+    "keypoint_weights": {
+      "left_wrist": 0.5,
+      "right_wrist": 0.5
+    },
+    "lumbar_extension_weight": 1.0
+  }
+}
+```
+
 No overrides:
  
 ```json

@@ -4,7 +4,7 @@
 
 A model folder holds the kinematic model of a binding, scaled to one person, and the record of how it was scaled.
 
-- **Written by** `ik_scale_model(run_dir, person, frames, output_dir, subject=None, binding="halpe26_rlu2023")` (`pipeline/ik_scale_step.py`). This is a separate call, not a pipeline stage: `process_trial` does not run it. The caller chooses the folder.
+- **Written by** `ik_scale_model(run_dir, person, frames, output_dir, subject=None, binding="halpe26_rlu2023")` (`pipeline/ik_scale_step.py`). This is a separate call, not a pipeline stage: `process_trial` does not run it. The caller chooses the folder. The folder is then passed to `process_trial` through `models`, which checks it and freezes its three files in the run folder's `inputs/models/person<p>/`, where the `ik` stage reads them (`run_folder.md`).
 - **Read by** the `ik` stage. It calls `check_ik_scale_folder(folder, binding)` (`formats/ik_scale_formats.py`) before it loads the model.
 
 The scaling reads one person's keypoints over a range of frames of a run's `pose3d_filt.h5`. That range is normally a static trial, or a stretch of a trial where the person stands still. One model serves every trial of that person that uses the same binding.

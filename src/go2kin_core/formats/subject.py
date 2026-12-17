@@ -1,4 +1,4 @@
-"""subject.json: the subject's anthropometrics, for go2kin-kinematics (not a core input).
+"""subject.json: the subject's anthropometrics, for the scaling step ik_scale_model (not a pipeline input).
 
 kind "go2kin.subject", schema_version "0.1". Fields (all required, no others):
 schema_version, kind, subject_id (non-empty string), height_m and mass_kg

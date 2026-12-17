@@ -793,3 +793,39 @@ Code: `pipeline/pose3d_filt_stage.py`. Output: `pose3d_filt.h5` (`pose3d_filt.md
   }
 }
 ```
+
+### ik (inverse kinematics)
+
+Code: `pipeline/ik_stage.py`. Output: `ik.h5` (`ik.md`), and `ik_opensim/`.
+
+| Block | Content |
+| --- | --- |
+| `inputs` | `pose3d_filt`: `{file: "pose3d_filt.h5", sha256}`; `kinematic_binding`: `{binding, kinematic_model, markers, scaling_setup, ik_setup}`, each `{file, sha256}`, the files of the binding the config names; `model_person<p>`: `{model, record}`, `model_scaled.osim` and `ik_scale.json` of the model folder the stage read for person row p (from `process_trial`, the frozen copy in `inputs/models/person<p>/`), one entry per person solved. A failed record lists what was hashed before the failure. `records/pose2d.json` is read for the keypoint set and not hashed (the pose2d record's own fingerprint covers the pose model). |
+| `outputs` | `ik`: `{file: "ik.h5", sha256}`; `ik_opensim`: `{person<p>_mot, person<p>_osim}`, each `{file, sha256}`, for each person with at least one frame solved. `{}` in a failed record. |
+| `parameters` | `kinematic_binding`, `keypoint_weight`, `keypoint_weights` (an object, `{}` for none), `lumbar_extension_weight`. Defaults and reasons: `docs/parameters.md`. |
+| `fixed` | `accuracy`, `constraint_weight`, `lumbar_extension_target`, `unclamped_coordinates`, `locked_coordinates`, `forces_removed`, `frames_solved`, `first_frame`, `limit_margin` (`FIXED["ik"]`). Each `{value, source}` (`docs/parameters.md`). |
+| `models` | `{}`: the scaled models and the binding are identified by their files' hashes in `inputs`. |
+| `software` | `go2kin_core`, `git_commit`, `git_dirty`, `python`, `numpy`, `h5py`, `opensim` (the installed distribution's version; the parent process does not import it) |
+| `execution` | `child_timeout_rule`: OpenSim runs in one child process per person, one after another, each with a time limit of 60 s + 0.5 s per frame to solve; `child_timeout_s`: `{person<p>: the limit that applied, seconds}`. `device` and `workers` are not used. Not fingerprinted. |
+| `qa` | see below |
+
+`qa` (keys in this order; JSON-ready, no NaN):
+
+| Field | Meaning |
+| --- | --- |
+| `n_frames`, `fps`, `n_persons`, `n_keypoints` | F, P and K of the file, and the common frame rate (Hz), from `pose3d_filt.h5` |
+| `n_ik_keypoints`, `n_coordinates`, `n_bodies` | the binding's IK keypoints (20), the model's coordinates (39) and bodies (22) |
+| `world_up_axis` | `"z"`: the calibration world's up axis, which the turn to OpenSim's Y-up ground assumes |
+| `persons` | one entry per person row of the file, in its order. A person without a model: `{person, model: null, frames_with_person, frames_solved: 0}`. A person with a model: the fields below |
+| `person`, `model` | the row; `model`: `folder` (where the stage read it: relative to the run folder when inside it, else absolute), `subject_id` (from `ik_scale.json`, `null` without subject), `model_fit_m` (the RMS, over the scaling pairs, of the difference between this person's median pair distance in this file and the model's `measured_m`, metres: how well this model fits this person; `null` if no pair is shared) |
+| `frames_with_person` | frames in which the person has at least one IK keypoint (state 1 or 2) |
+| `frames_solved` | frames with all IK keypoints (state 1 or 2): the frames solved |
+| `runs_of_frames` | `[first, last]` of each run of consecutive solved frames, inclusive; each run's first frame is assembled from the model's default pose |
+| `fit_error_m` | per solved frame, the RMS over the IK keypoints of the distance between the point of `pose3d_filt.h5` and the model keypoint; `median`, `p95`, `max` and `max_frame` (the first, if tied); `null` with no frame solved. Computed from the two files' values as written (float32, read as float64) |
+| `keypoint_error_median_m` | per IK keypoint, in file order: the median over the solved frames of that distance; `null` with no frame solved |
+| `frames_at_a_limit` | per coordinate still clamped and not locked: the solved frames within `limit_margin` of either of its limits |
+| `solve_time_s` | seconds the child spent solving and reading this person's frames (not the model loading) |
+
+**Fingerprint:** the SHA-256 of `pose3d_filt.h5`; the SHA-256 of each file of the binding and of each person's `model_scaled.osim` and `ik_scale.json` (`model_hashes`, keyed `kinematic_binding` and `person<p>`); the parameter values; the `fixed` values (without their sources); `spec_version`; and the version of `opensim` (`FINGERPRINT_LIBRARIES`). So a change upstream that changes `pose3d_filt.h5`, another model or another set of persons reruns ik; a changed ik parameter reruns ik only.
+
+**Warnings:** none of its own. A failed run adds the error (`"<error type>: <message>"`): a model folder that fails `check_ik_scale_folder`, a binding that does not fit the pose file, a model for a person row the file does not have, an OpenSim child that fails or runs out of time.

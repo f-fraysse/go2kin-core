@@ -13,7 +13,7 @@ Writes, into an output folder:
     calibration_pinhole.json  same, distortion dropped (reproduces v1/Pose2Sim triangulation;
                               used only for the regression comparison)
     sync.json                 offsets from v1's trial.json, or zeros for pre-trimmed videos
-    subject.json              subject_id, height_m, mass_kg (for go2kin-kinematics; optional)
+    subject.json              subject_id, height_m, mass_kg (for the scaling step; optional)
     adapter_record.json       what was converted, every check run, warnings, SHA-256 of each file
     videos/<trial>_camNN.mp4  byte-identical copies of the v1 videos
 

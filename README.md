@@ -1,6 +1,6 @@
 # go2kin-core
 
-go2kin-core (import name `go2kin_core`) is the processing core of [Go2Kin](https://github.com/f-fraysse/Go2Kin) v2, a multi-camera markerless motion capture pipeline: calibrated, synchronised GoPro videos in, 3D keypoints out. Its contract is files: every stage has a documented file format, a documented function signature, a run record and tests. OpenSim inverse kinematics lives in the separate go2kin-kinematics package. Status: experimental, under development.
+go2kin-core (import name `go2kin_core`) is the processing core of [Go2Kin](https://github.com/f-fraysse/Go2Kin) v2, a multi-camera markerless motion capture pipeline: calibrated, synchronised GoPro videos in, 3D keypoints and kinematics out. Its contract is files: every stage has a documented file format, a documented function signature, a run record and tests. Inverse kinematics uses OpenSim, run in child processes only. Status: experimental, under development.
 
 ## Install
 
@@ -35,4 +35,14 @@ Uninstall both first: the two packages write the same `onnxruntime/` folder, so 
     )
     results["pose2d"]["outcome"]                               # "ran" or "skipped"
 
-The pipeline has four stages today: pose2d (detection and 2D pose, `pose2d.h5`); ids (association and tracking, `ids.h5`), which reads the calibration and the sync; pose3d (triangulation, `pose3d.h5`), which reads the calibration; and pose3d_filt (gap fill and low-pass filter of the 3D points, `pose3d_filt.h5`), which reads `pose3d.h5` only. `stop_after="pose2d"` runs pose2d alone, without calibration or sync (`calibration=None, sync=None`).
+The pipeline has five stages today: pose2d (detection and 2D pose, `pose2d.h5`); ids (association and tracking, `ids.h5`), which reads the calibration and the sync; pose3d (triangulation, `pose3d.h5`), which reads the calibration; pose3d_filt (gap fill and low-pass filter of the 3D points, `pose3d_filt.h5`), which reads `pose3d.h5` only; and ik (OpenSim inverse kinematics, `ik.h5` and the OpenSim files in `ik_opensim/`), which reads `pose3d_filt.h5` and one scaled model per person. The models are scaled from the run itself, by a separate call, so kinematics take two calls to `process_trial`:
+
+    from go2kin_core.pipeline.ik_scale_step import ik_scale_model
+
+    run = trial + r"\runs\2026-12-09T14-05-12"
+    ik_scale_model(run, person=0, frames=(270, 290), output_dir=trial + r"\models\person0")   # a still stretch
+    results = process_trial(videos, calibration, sync, run,                    # the same videos, calibration, sync
+                            models={0: trial + r"\models\person0"})
+    results["ik"]["outcome"]                                   # the first four stages skipped; "ran"
+
+Without `models`, ik is `not run`. See `docs/formats/run_folder.md` and `docs/formats/ik_scale.md`. `stop_after="pose2d"` runs pose2d alone, without calibration or sync (`calibration=None, sync=None`).

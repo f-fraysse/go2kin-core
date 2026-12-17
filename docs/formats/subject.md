@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`subject.json` holds the anthropometrics of the person in a trial that the kinematics need: height and mass. Its schema is defined in go2kin-core (layer 2), but no core stage reads it: go2kin-kinematics reads it to scale the OpenSim model. The v1 adapter writes it from the Go2Kin v1 subject file.
+`subject.json` holds the anthropometrics of the person in a trial that the kinematics need: height and mass. Its schema is defined in go2kin-core (layer 2), but no pipeline stage reads it: the scaling step of this package, `ik_scale_model`, reads it to scale the OpenSim model (`ik_scale.md`). The v1 adapter writes it from the Go2Kin v1 subject file.
 
 It deliberately holds no other personal information: no name, initials, age, sex or notes.
 

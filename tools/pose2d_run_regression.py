@@ -4,7 +4,7 @@ Reads <regression dir>/regression_index.json. For each trial (all, or those name
 --trials) it calls process_trial on the trial's converted videos, calibration.json and
 sync.json, with the video SHA-256 values from the trial's adapter_record.json, and writes to
 
-    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5, ids.h5, pose3d.h5, records/)
+    <regression dir>/<trial>/runs/<run name>/      the run folder (process_trial: inputs/, pose2d.h5 ... ik.h5, records/)
     <regression dir>/<trial>/runs/<run name>.log   this tool's log of the run, appended to on each call
 
 The log sits beside the run folder so that the run folder holds only what the core wrote.
@@ -13,9 +13,13 @@ every stage that is current and reruns the rest. Trial folders are found as
 <regression dir>/<trial name>, never through the absolute paths stored in the index (they
 come from the machine that built it).
 
+--models names a JSON file {trial name: {person row: absolute path of a model folder written by
+ik_scale_model}}; process_trial gets that trial's models (and runs the ik stage), the trials it
+does not name get models=None (ik "not run").
+
 Regression tooling, not part of the package. Usage (go2kin-core env):
     python tools/pose2d_run_regression.py --regression-dir <dir> --detection-interval 4 --run-id pose2d_interval4
-        [--trials walk_001 P01_180COD_001] [--device cuda] [--workers 4]
+        [--trials walk_001 P01_180COD_001] [--device cuda] [--workers 4] [--models models.json]
 """
 
 import argparse
@@ -62,7 +66,7 @@ def close_logger(logger):
         logger.removeHandler(handler)
 
 
-def run_trial(regression_dir, trial, detection_interval, run_id, device, workers):
+def run_trial(regression_dir, trial, detection_interval, run_id, device, workers, models=None):
     """Run the pipeline on one trial; returns True if every stage's record is completed."""
     trial_dir = regression_dir / trial
     runs_dir = trial_dir / "runs"
@@ -73,14 +77,14 @@ def run_trial(regression_dir, trial, detection_interval, run_id, device, workers
     logger = make_logger(log_path)
     try:
         logger.info(f"trial {trial}, run_id {run_id}, detection_interval {detection_interval}, "
-                    f"device {device}, workers {workers}")
+                    f"device {device}, workers {workers}, models {models}")
         logger.info(f"output folder {output_dir}" + (" (exists)" if output_dir.exists() else ""))
         videos, hashes = trial_inputs(trial_dir)
         for cam_id, path in videos.items():
             logger.info(f"{cam_id}: {path} sha256 {hashes[cam_id]}")
         results = process_trial(videos, trial_dir / "calibration.json", trial_dir / "sync.json", output_dir,
                                 config={"pose2d": {"detection_interval": detection_interval}},
-                                device=device, workers=workers, video_hashes=hashes)
+                                models=models, device=device, workers=workers, video_hashes=hashes)
     except Exception:
         logger.error("run failed:\n" + traceback.format_exc())
         for record_path in sorted((output_dir / "records").glob("*.json")):
@@ -123,6 +127,8 @@ def main(argv=None):
     parser.add_argument("--trials", nargs="+", help="trial names (default: every trial in the index)")
     parser.add_argument("--device", default="cuda", help='"cuda" (default), "cuda:<id>" or "cpu"')
     parser.add_argument("--workers", type=int, default=None, help="worker processes (default: one per video)")
+    parser.add_argument("--models", type=Path, default=None,
+                        help="JSON file {trial: {person row: model folder}} (default: no models, ik not run)")
     args = parser.parse_args(argv)
 
     regression_dir = args.regression_dir.resolve()
@@ -137,8 +143,16 @@ def main(argv=None):
         if not (regression_dir / trial).is_dir():
             parser.error(f"{trial}: folder {regression_dir / trial} not found")
 
+    models = {}
+    if args.models is not None:
+        for trial, rows in load_json(args.models.resolve()).items():
+            if trial not in trials:
+                parser.error(f"--models names {trial}, which is not among the trials run")
+            models[trial] = {int(row): Path(folder) for row, folder in rows.items()}   # JSON keys are strings
+
     for trial in trials:                      # one trial at a time; stop at the first failure
-        if not run_trial(regression_dir, trial, args.detection_interval, args.run_id, args.device, args.workers):
+        if not run_trial(regression_dir, trial, args.detection_interval, args.run_id, args.device, args.workers,
+                         models.get(trial)):
             print(f"{trial}: run failed, stopping (see its log)", file=sys.stderr)
             return 1
     return 0
