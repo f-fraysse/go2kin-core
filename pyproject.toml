@@ -17,6 +17,7 @@ dependencies = [
     "av",
     "h5py",
     "rtmlib==0.0.16",  # v1 ran 0.0.15, which does not differ on the pose2d stage's path (session 2b); brings onnxruntime (CPU) and OpenCV
+    "opensim==4.6",    # the scaling step and the ik stage; wheels for Windows, Linux and macOS on Python 3.11 to 3.13; sessions 9a to 9c ran on it
 ]
 
 [project.optional-dependencies]
