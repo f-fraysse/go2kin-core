@@ -1,0 +1,3 @@
+# Kinematic binding files are kept byte for byte: binding.json holds the SHA-256 of the .osim,
+# and core.autocrlf would otherwise change its line endings on checkout.
+src/go2kin_core/kinematic_models/** -text

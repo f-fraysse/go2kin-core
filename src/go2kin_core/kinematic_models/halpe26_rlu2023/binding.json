@@ -1,0 +1,50 @@
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.kinematic_binding",
+  "name": "halpe26_rlu2023",
+  "keypoint_set": "HALPE_26",
+  "kinematic_model": {
+    "file": "RajagopalLaiUhlrich2023.osim",
+    "sha256": "8f30d0b64750b87eb7f705907862590535212b4afd7e919faa3fd7d1683d22ec",
+    "source": "opensim-org/opensim-models, Models/Rajagopal/RajagopalLaiUhlrich2023.osim, commit d9b05d470b1a481c222372c85b75772faf8f7792"
+  },
+  "files": {
+    "markers": "markers.xml",
+    "scaling_setup": "scaling_setup.xml",
+    "ik_setup": "ik_setup.xml"
+  },
+  "ik_keypoints": [
+    "neck",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "hip",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+    "left_big_toe",
+    "right_big_toe",
+    "left_small_toe",
+    "right_small_toe",
+    "left_heel",
+    "right_heel"
+  ],
+  "keypoints_without_task": {
+    "value": [
+      "nose",
+      "left_eye",
+      "right_eye",
+      "left_ear",
+      "right_ear",
+      "head"
+    ],
+    "source": "RajagopalLaiUhlrich2023 has no head body and no neck joint; the skull is a mesh of the torso body"
+  },
+  "keypoint_locations_source": "Pose2Sim Markers_Halpe26.xml at commit 87f252c, copied at their bone-fixed locations; method in Pagnon et al. 2022; values not published or validated"
+}
