@@ -1,6 +1,7 @@
 # go2kin-core
 
-The processing core of Go2Kin v2: calibrated, synchronised multi-camera video in, 3D keypoints out. OpenSim IK lives in the separate go2kin-kinematics package, which depends on this one; never add OpenSim here. Released for scientific rigour: every stage has a documented file format, a documented layer-1 function signature (shapes, units, frames), a run record written with every run, and a test on synthetic data with known answers. Keep it small. Do not add features nobody asked for.
+The processing core of Go2Kin v2. Inputs: calibrated, synchronised multi-camera videos; output: 3D keypoints and kinematics. Inverse kinematics (3d keypoints -> kinematics) uses OpenSim. 
+Every stage has a documented file format, a documented layer-1 function signature (shapes, units, frames), a run record written with every run, and a test on synthetic data with known answers. Keep it small. Do not add features nobody asked for.
 
 ## Layers
 
