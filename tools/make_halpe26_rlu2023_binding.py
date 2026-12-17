@@ -8,7 +8,7 @@ Reads, from SOURCE_DIR (read only):
 and writes the four files to OUTPUT_DIR. binding.json, CHANGELOG.md and LICENSE_Pose2Sim.txt
 are written by hand, not by this script.
 
-The script makes exactly these changes (session 9d prompt, Step 2) and no other:
+The script makes exactly these changes and no other. Session 9d prompt, Step 2:
 1. Markers Nose and Head are removed, with every pair, task and marker-placer task that names them.
 2. The 20 remaining markers are renamed to the core's keypoint names (RENAME below); locations,
    parent bodies and fixed flags are unchanged.
@@ -17,6 +17,11 @@ The script makes exactly these changes (session 9d prompt, Step 2) and no other:
    marker data and output file paths are Unassigned.
 4. ik_setup.xml: the 20 marker tasks have weight 1; the coordinate task lumbar_extension is kept
    as it is (towards 0, weight 0.1); the model, marker data and output file paths are Unassigned.
+Session 9e prompt, Step 2:
+5. markers.xml: the root comment no longer mentions the head markers (HEAD_CLAUSE is removed).
+6. scaling_setup.xml: the ScaleTool is named after the binding (TOOL_NAME).
+7. scaling_setup.xml: the manual Scale entries (all at apply false) are removed, and scaling_order
+   is "measurements".
 XML comments are kept. The files are written as UTF-8 with LF line endings.
 
 Usage (in the go2kin-core env):
@@ -50,6 +55,9 @@ RENAME = {
 }
 UNASSIGNED = "Unassigned"   # OpenSim's value for "no file"
 IK_MARKER_WEIGHT = "1"      # session 9d prompt, Step 2, change 4
+HEAD_CLAUSE = "; head markers re-expressed on torso"   # session 9e prompt, Step 2, change 5
+TOOL_NAME = "halpe26_rlu2023"                          # session 9e prompt, Step 2, change 6
+SCALING_ORDER = " measurements"                        # session 9e prompt, Step 2, change 7
 
 
 def parse(path):
@@ -93,6 +101,10 @@ def make_markers(src, dst):
     if sorted(names) != sorted(list(DROPPED) + list(RENAME)):
         sys.exit(f"{src}: unexpected markers {names}")
     drop_and_rename(root.iter("objects"), "Marker")
+    comments = [el for el in root if el.tag is ET.Comment]
+    if len(comments) != 1 or HEAD_CLAUSE not in comments[0].text:
+        sys.exit(f"{src}: expected one root comment holding {HEAD_CLAUSE!r}")
+    comments[0].text = comments[0].text.replace(HEAD_CLAUSE, "")
     write(tree, dst)
 
 
@@ -100,6 +112,17 @@ def make_scaling_setup(src, dst, markers_name):
     tree = parse(src)
     root = tree.getroot()
     st = find_one(root, "ScaleTool")
+    st.set("name", TOOL_NAME)
+    find_one(st, "ModelScaler/scaling_order").text = SCALING_ORDER
+    scales = find_one(st, "ModelScaler/ScaleSet/objects")
+    for scale in list(scales):
+        if scale.tag is ET.Comment:
+            continue
+        if scale.tag != "Scale" or find_one(scale, "apply").text.strip().lower() != "false":
+            sys.exit(f"{src}: a manual scale is not a Scale at apply false: <{scale.tag}>")
+        scales.remove(scale)
+    if len(scales) == 0:
+        scales.text = None                                # written as <objects />
     for mk in st.iter("markers"):                         # marker pairs
         names = mk.text.split()
         if set(names) & set(DROPPED):

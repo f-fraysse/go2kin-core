@@ -77,13 +77,21 @@ The script makes exactly these changes to the three September XML files and no o
 
    The weights in the file are the defaults written out. The `ik` stage takes its weights from `pipeline/method_parameters.py`.
 
+Changes added in session 9e (December 2026), made by the same script:
+
+5. **`markers.xml`:** the root comment no longer says "head markers re-expressed on torso". Reason: the head markers are removed (change 1).
+6. **`scaling_setup.xml`:** the ScaleTool is named `halpe26_rlu2023`, after the binding (it was `RajagopalLaiUhlrich2023_Halpe26_scaled`).
+7. **`scaling_setup.xml`:**
+   - The eight manual `Scale` entries (pelvis, patella, talus, toes, torso; all at apply = false) are removed.
+   - `scaling_order` is `measurements` (it was `measurements manualScale`).
+
+   Reason: the scaling step writes its own manual scales at run time (one per scaled body), and these entries were never applied.
+
 Left as in the September files:
 
-- both time ranges;
-- the IK `results_directory` (`./`);
-- the marker placer's weights and its five coordinate tasks;
-- the manual scales (all apply = false);
-- the XML comments, including the root comment of `markers.xml`.
+- Both time ranges, and the IK `results_directory` (`./`). These are placeholders: every run overwrites them.
+- The marker placer's weights and its five coordinate tasks.
+- The other XML comments.
 
 ## 4. The model
 
