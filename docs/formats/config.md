@@ -33,13 +33,13 @@ No overrides:
 {}
 ```
  
-The top level maps section names to sections. A section maps parameter names to values. A value is a string, a finite number, a boolean, or a list of those. An empty section is the same as an absent one.
+The top level maps section names to sections. A section maps parameter names to values. A value is a string, a finite number, a boolean, a list of those, or an object whose values are finite numbers (one level: name → number, as the `ik` stage's `keypoint_weights`). An empty section is the same as an absent one.
  
 ## Rules
  
 `read_config` rejects, with a `ValueError` naming the file and the key at fault:
  
-- anything that does not follow the layout above, including an object or a nested list as a value;
+- anything that does not follow the layout above, including a nested list as a value, or an object as a value whose values are not all finite numbers (a string, a boolean, a list or another object in it);
 - `null`: to use a default, remove the key;
 - a key repeated within one object, whether a section name or a parameter name (plain JSON parsers silently keep the last one);
 - a zero-byte file or invalid JSON.

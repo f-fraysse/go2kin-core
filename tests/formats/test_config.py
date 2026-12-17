@@ -64,7 +64,12 @@ def test_rejects_null_value(tmp_path):
 
 
 @pytest.mark.parametrize("value, field", [
-    ({"nested": 1}, "pose2d.x: expected a string"),
+    ({"nested": "a"}, "pose2d.x.nested: expected a finite number"),
+    ({"nested": {"deeper": 1}}, "pose2d.x.nested: expected a finite number"),
+    ({"nested": [1]}, "pose2d.x.nested: expected a finite number"),
+    ({"nested": True}, "pose2d.x.nested: expected a finite number"),
+    ({"nested": None}, "pose2d.x.nested: null is not allowed"),
+    ({"nested": float("inf")}, "pose2d.x.nested: expected a finite number"),
     ([1, None], r"pose2d.x\[1\]: null is not allowed"),
     ([[1]], r"pose2d.x\[0\]: expected a string"),
     (float("nan"), "pose2d.x: expected a finite number"),
@@ -102,3 +107,13 @@ def test_writer_refuses_what_the_reader_rejects(tmp_path):
     with pytest.raises(ValueError, match="pose2d.x: null"):
         write_config(tmp_path / "config.json", {"pose2d": {"x": None}})
     assert not (tmp_path / "config.json").exists()
+
+
+def test_an_object_of_numbers_is_a_value(tmp_path):
+    config = {"ik": {"keypoint_weights": {"left_heel": 0, "right_heel": 0.5}}}
+    write_config(tmp_path / "config.json", config)
+    read = read_config(tmp_path / "config.json")
+    assert read == config
+    copy = config_from_dict(config)
+    copy["ik"]["keypoint_weights"]["left_heel"] = 2                       # a copy, not the caller's dict
+    assert config["ik"]["keypoint_weights"]["left_heel"] == 0

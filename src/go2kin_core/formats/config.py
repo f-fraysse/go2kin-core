@@ -9,7 +9,8 @@ This layer checks structure only; it does not know which sections or
 parameters exist (the pipeline's validate_config does):
 
 - the top level is a JSON object, and each of its values (a section) is a JSON object;
-- parameter values are strings, finite numbers, booleans, or lists of those;
+- parameter values are strings, finite numbers, booleans, or lists of those, or one level of object
+  whose values are finite numbers (name -> number, e.g. the ik stage's keypoint_weights);
 - null is rejected: a key is removed to use its default;
 - a key repeated within one object is rejected (read_config).
 """
@@ -34,13 +35,26 @@ def _check_scalar(value, source, field):
         if not math.isfinite(value):
             fail(source, field, f"expected a finite number, got {value!r}")
         return value
-    fail(source, field, f"expected a string, number, boolean or list of those, got {type(value).__name__}")
+    fail(source, field, f"expected a string, number, boolean, list of those, or object of numbers, "
+                        f"got {type(value).__name__}")
+
+
+def _check_number(value, source, field):
+    """Require a finite number, not a boolean; return it."""
+    if value is None:
+        fail(source, field, _NULL_MESSAGE)
+    if isinstance(value, bool) or not is_number(value) or not math.isfinite(value):
+        fail(source, field, f"expected a finite number, got {value!r}")
+    return value
 
 
 def _check_value(value, source, field):
-    """Require a scalar (see _check_scalar) or a list of scalars; return a copy."""
+    """Require a scalar (see _check_scalar), a list of scalars, or an object name -> finite number; return a copy."""
     if isinstance(value, list):
         return [_check_scalar(v, source, f"{field}[{i}]") for i, v in enumerate(value)]
+    if isinstance(value, dict):
+        return {_check_name(name, source, f"{field}.{name!r}"): _check_number(v, source, f"{field}.{name}")
+                for name, v in value.items()}
     return _check_scalar(value, source, field)
 
 
@@ -66,7 +80,7 @@ def config_from_dict(d, source=DICT_SOURCE):
 
 def config_to_dict(config):
     """Return the JSON-ready dict of a config (a copy; sections and keys in their order)."""
-    return {section: {name: list(value) if isinstance(value, list) else value
+    return {section: {name: list(value) if isinstance(value, list) else dict(value) if isinstance(value, dict) else value
                       for name, value in parameters.items()}
             for section, parameters in config.items()}
 
