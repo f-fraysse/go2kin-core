@@ -11,9 +11,10 @@ model in its default pose; ratios and one factor per measurement; ScaleTool appl
 manual scale factors (marker placement off); the total mass is set to the subject's when one is given;
 the result is checked; the record is written.
 
-OpenSim runs in a child process only (_opensim_child, the one place `opensim` is imported), whose
-working folder is a temporary folder that holds everything OpenSim reads and writes: the model with the
-binding's markers, the setup, ScaleTool's output and the JSON files of the exchange. So this process
+OpenSim runs in a child process only (_opensim_child, run by pipeline/opensim_child.run_opensim_child,
+which imports opensim and removes its file sink first), whose working folder is a temporary folder that
+holds everything OpenSim reads and writes: the model with the binding's markers, the setup, ScaleTool's
+output and the JSON files of the exchange. So this process
 never imports OpenSim, never has its working folder changed (OpenSim changes it while it loads a
 model), OpenSim's console output reaches the caller only in the error of a failed call, and a crash of
 OpenSim's Python bindings cannot take the caller down.
@@ -25,8 +26,6 @@ import json
 import math
 import platform
 import shutil
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -51,6 +50,7 @@ from go2kin_core.formats.subject import read_subject
 from go2kin_core.methods.ik_scale_methods import pair_distance_statistics, pair_distances, scale_factors
 from go2kin_core.pipeline import pose2d_stage, pose3d_filt_stage
 from go2kin_core.pipeline.method_parameters import FIXED
+from go2kin_core.pipeline.opensim_child import run_opensim_child
 from go2kin_core.pipeline.run_environment import distribution_version, git_state, now
 
 STEP = "ik_scale"
@@ -60,8 +60,6 @@ GENERIC_MODEL_FILE = "model_generic.osim"   # in the temporary folder: the bindi
 # Seconds; ours: a child process that has not finished by then is stopped and the call fails. Each child
 # loads the model once or twice and runs ScaleTool once: about 2 s on the home machine.
 CHILD_TIMEOUT_S = 600
-# Lines of OpenSim's output put in the error of a failed child: enough for a traceback and ScaleTool's errors.
-ERROR_LINES = 30
 
 
 # ---------------------------------------------------------------------------------------------
@@ -119,36 +117,14 @@ def _opensim_child(command, job_file):
     Path(job["result"]).write_text(json.dumps(report), encoding="utf-8")
 
 
-def _said(output):
-    """What OpenSim said, for an error message: its error lines and the end of the output."""
-    lines = [line for line in output.splitlines() if line.strip() and "couldn't find file" not in line.lower()]
-    errors = [line for line in lines if "error" in line.lower() or "exception" in line.lower()]
-    tail = lines[-ERROR_LINES:]
-    return "\n".join(dict.fromkeys(errors[-ERROR_LINES:] + tail))   # errors first, no line twice
-
-
 def _run_child(command, folder, job):
     """Run _opensim_child(command) in a child process whose working folder is `folder`; return its report.
 
     folder : absolute path of the temporary folder; job : dict of paths (the report goes to job["result"])
-    Raises RuntimeError with what OpenSim said if the child fails or writes no report.
+    Raises RuntimeError with what OpenSim said if the child fails or writes no report. The mechanism is
+    pipeline/opensim_child.run_opensim_child, shared with the ik stage.
     """
-    folder = Path(folder)
-    job = dict(job, result=str(folder / f"{command}_result.json"))
-    job_file = folder / f"{command}_job.json"
-    job_file.write_text(json.dumps(job), encoding="utf-8")
-    code = "import sys; from go2kin_core.pipeline.ik_scale_step import _opensim_child; _opensim_child(*sys.argv[1:])"
-    try:
-        result = subprocess.run([sys.executable, "-c", code, command, str(job_file)], cwd=folder,
-                                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                timeout=CHILD_TIMEOUT_S)
-    except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"ik_scale: OpenSim {command} did not finish in {CHILD_TIMEOUT_S} s") from e
-    result_file = Path(job["result"])
-    if result.returncode != 0 or not result_file.is_file():
-        raise RuntimeError(f"ik_scale: OpenSim {command} failed (exit code {result.returncode}). OpenSim said:\n"
-                           f"{_said(result.stdout + result.stderr)}")
-    return json.loads(result_file.read_text(encoding="utf-8"))
+    return run_opensim_child(f"{__name__}:_opensim_child", command, folder, job, CHILD_TIMEOUT_S, STEP)
 
 
 def model_marker_positions(binding):
