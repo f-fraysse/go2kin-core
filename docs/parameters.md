@@ -91,3 +91,17 @@ What 0.100 m is as an angle and in pixels, for a point at the image centre (comp
 ### The two camera minimums
 
 Two parameters, in two stages, decide how many cameras a 3D point needs; they form a pair. `pose3d`'s `min_cameras_to_solve` decides how few cameras a point may be **solved** from: it stops a point seen by more cameras from being solved from 2 after the others were thrown out (a detected fault), and it leaves `pose3d.h5` holding every point that could be solved. `pose3d_filt`'s `min_cameras_to_keep` decides how many cameras a solved point needs to be **kept** for filtering and, later, inverse kinematics: it removes the points that only 2 cameras ever saw. A user who turns the second off (`min_cameras_to_keep` = 2) keeps the first protection.
+
+## ik_scale: the scaling step
+
+Not a pipeline stage: `ik_scale_model` (`pipeline/ik_scale_step.py`) has no parameters and no config section. Its fixed choices are recorded under `fixed` in `ik_scale.json` (`docs/formats/ik_scale.md`).
+
+| Name | Kind | Value | Unit | Reason / source | Defined in | Changed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pair_distance` | fixed (choice) | mean of the per-frame distances | metres | Session 9e prompt. Session 9a: ScaleTool's own measurement-based factors equal ours to 4.7e-6, so it averages the per-frame distances too. Averaging the positions first gave factors up to 0.0385 smaller on the moving mock statics of session 9a. | `pipeline/method_parameters.py` `FIXED["ik_scale"]["pair_distance"]` | 2026-12-17, created (session 9e) |
+| `pair_frames` | fixed (choice) | frames where both keypoints have state 1 or 2 | — | Session 9e prompt. Interpolated points (state 2) count; no frame selection, no outlier rule. | `FIXED["ik_scale"]["pair_frames"]` | 2026-12-17, created (session 9e) |
+| `distance_sd` | fixed (choice) | sample SD, n − 1; null below 2 frames | metres | Ours, as session 9a computed it (`nanstd`, `ddof=1`), so that the two can be compared. The first quality figure of a scaling: millimetres for a true static. | `FIXED["ik_scale"]["distance_sd"]` | 2026-12-17, created (session 9e) |
+| `factor` | fixed (choice) | mean of the pair ratios that have a frame | unitless | Session 9e prompt. Each measurement of the shipped binding holds its left and right pair, which are pooled this way. | `FIXED["ik_scale"]["factor"]` | 2026-12-17, created (session 9e) |
+| `axes` | fixed (choice) | X Y Z | — | Session 9e prompt: one factor per body, the same on all three axes; no per-axis factors. | `FIXED["ik_scale"]["axes"]` | 2026-12-17, created (session 9e) |
+| `marker_placement` | fixed (choice) | false | — | Session 9e prompt: keypoint locations scale with their bone and are not moved. | `FIXED["ik_scale"]["marker_placement"]` | 2026-12-17, created (session 9e) |
+| `check_tolerance` | fixed (numerical) | 1e-6 | unitless (scale factors); kg (mass) | Session 9e prompt: the scaled model's body scale factors must equal ours, and its mass the subject's, to 1e-6. ScaleTool writes the model with 20 significant digits, so a correct run agrees to about 1e-15. | `FIXED["ik_scale"]["check_tolerance"]` | 2026-12-17, created (session 9e) |

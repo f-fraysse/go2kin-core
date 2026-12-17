@@ -167,4 +167,48 @@ FIXED = {
                       "(3 x (filter_order + 1) = 9 samples, and it needs more than that)",
         },
     },
+    # The scaling step (pipeline/ik_scale_step.py), not a pipeline stage: no DEFAULTS section, no config.
+    # Its fixed choices, written to the record under `fixed`; methods/ik_scale_methods.py.
+    "ik_scale": {
+        # A choice of method: the mean over the frames of each frame's pair distance.
+        "pair_distance": {
+            "value": "mean of the per-frame distances, not the distance between mean positions",
+            "source": "session 9e prompt; session 9a: OpenSim's ScaleTool averages the same way (its own factors "
+                      "equal ours to 4.7e-6)",
+        },
+        # A choice of method: which frames of the range a pair uses.
+        "pair_frames": {
+            "value": "frames of the range where both keypoints have state 1 or 2",
+            "source": "session 9e prompt",
+        },
+        # A choice of method: the spread reported for each pair (sd_m).
+        "distance_sd": {
+            "value": "sample standard deviation, n - 1 in the denominator; null below 2 frames",
+            "source": "ours, as session 9a computed it (numpy nanstd, ddof=1)",
+        },
+        # A choice of method: how a measurement's pairs give its factor.
+        "factor": {
+            "value": "mean of the ratios (measured / model) of the measurement's pairs that have at least one frame",
+            "source": "session 9e prompt; left and right pooled this way (each measurement of the shipped binding "
+                      "holds the left and the right pair)",
+        },
+        # A choice of method: one factor per body, the same on its three axes.
+        "axes": {
+            "value": "X Y Z",
+            "source": "session 9e prompt: one factor per body on X, Y and Z alike, applied by ScaleTool as manual "
+                      "scale factors",
+        },
+        # A choice of method: OpenSim's marker placer stays off; keypoint locations scale with their bone.
+        "marker_placement": {
+            "value": False,
+            "source": "session 9e prompt: keypoint locations scale with their bone and are not moved",
+        },
+        # Dimensionless (scale factors) and kg (mass): how far the scaled model may differ from what was asked.
+        # ScaleTool writes the model with 20 significant digits, so a correct run agrees to about 1e-15.
+        "check_tolerance": {
+            "value": 1e-6,
+            "source": "session 9e prompt (success is checked to 1e-6); far above the round-off of a correct run "
+                      "(about 1e-15), far below any real scaling error",
+        },
+    },
 }

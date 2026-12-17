@@ -22,7 +22,7 @@ Shipped bindings live in the package, in `go2kin_core/kinematic_models/<folder>/
 
 The folder does not hold:
 
-- **No scaled model.** Scaling is per subject and per trial. The scaling step writes the scaled model into the run folder.
+- **No scaled model.** Scaling is per subject and per trial. The scaling step writes the scaled model into a model folder (`ik_scale.md`).
 - **No weights chosen at run time.** The IK setup's weights are the defaults written out. The `ik` stage takes its weights from `pipeline/method_parameters.py`, and its run record holds the values used.
 - **No run-time changes to the model.** The `.osim` is unmodified. The stage's changes (e.g. unclamping or locking coordinates) are made in memory and recorded in its run record.
 - **No geometry.** No `.vtp` meshes; OpenSim warns about the missing meshes and goes on.
@@ -142,7 +142,7 @@ Each broken rule raises a `ValueError` naming the binding, the file and the entr
 5. The binding's `keypoint_set` equals the pose model's.
 6. Every name of `ik_keypoints` is a keypoint of the pose file, and every keypoint of the pose file is in `ik_keypoints` or in `keypoints_without_task`. A keypoint the binding does not know is an error. A name of `keypoints_without_task` may be absent from the pose file.
 
-The rules do not check that a scaled model belongs to the binding. That check comes with the scaling step, which writes the record it reads.
+The rules do not check that a scaled model belongs to the binding. `check_ik_scale_folder` (`formats/ik_scale_formats.py`, page `ik_scale.md`) does that, from the record the scaling step writes.
 
 ## Adding a binding
 
