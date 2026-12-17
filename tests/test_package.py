@@ -3,9 +3,10 @@ import sys
 
 import go2kin_core
 
-# Modules whose import must not import opensim: the package, the runner (which imports every stage), and
-# the scaling step, which runs OpenSim in child processes only.
-OPENSIM_FREE_MODULES = ["go2kin_core", "go2kin_core.pipeline.runner", "go2kin_core.pipeline.ik_scale_step"]
+# Modules whose import must not import opensim: the package, the runner (which imports every stage), the
+# scaling step and the ik stage, which run OpenSim in child processes only, and the module that starts them.
+OPENSIM_FREE_MODULES = ["go2kin_core", "go2kin_core.pipeline.runner", "go2kin_core.pipeline.ik_scale_step",
+                        "go2kin_core.pipeline.ik_stage", "go2kin_core.pipeline.opensim_child"]
 
 
 def test_version():

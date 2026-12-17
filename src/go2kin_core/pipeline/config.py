@@ -12,6 +12,7 @@ from pathlib import Path
 
 from go2kin_core.formats.config import config_from_dict, read_config
 from go2kin_core.pipeline.ids_stage import ids_parameters
+from go2kin_core.pipeline.ik_stage import ik_parameters
 from go2kin_core.pipeline.pose2d_stage import pose2d_parameters
 from go2kin_core.pipeline.pose3d_filt_stage import pose3d_filt_parameters
 from go2kin_core.pipeline.pose3d_stage import pose3d_parameters
@@ -22,6 +23,7 @@ SECTION_VALIDATORS = {
     "ids": ids_parameters,
     "pose3d": pose3d_parameters,
     "pose3d_filt": pose3d_filt_parameters,
+    "ik": ik_parameters,
 }
 
 

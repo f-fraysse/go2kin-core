@@ -22,6 +22,7 @@ from go2kin_core.pipeline.ids_stage import _ids_run, _ids_run_fingerprint, ids_r
 from go2kin_core.pipeline.pose2d_stage import _pose2d_run, _pose2d_run_fingerprint, pose2d_run, pose2d_run_fingerprint
 from go2kin_core.pipeline.pose3d_filt_stage import pose3d_filt_run, pose3d_filt_run_fingerprint
 from go2kin_core.pipeline.pose3d_stage import pose3d_run, pose3d_run_fingerprint
+from go2kin_core.pipeline.ik_stage import ik_check_models, ik_run, ik_run_fingerprint
 from go2kin_core.pipeline.runner import STAGES, Stage, _process_trial, _seed_run, new_run_id
 from tests.pipeline import fakes
 
@@ -175,8 +176,9 @@ def test_new_run_id_format():
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}", new_run_id())
 
 
-def test_real_stage_list_is_pose2d_ids_pose3d_pose3d_filt_and_matches_the_test_entries():
-    assert [s.name for s in STAGES] == ["pose2d", "ids", "pose3d", "pose3d_filt"]
+def test_real_stage_list_is_pose2d_ids_pose3d_pose3d_filt_ik_and_matches_the_test_entries():
+    # Five stages since session 9f (the ik stage added; before: the four up to pose3d_filt).
+    assert [s.name for s in STAGES] == ["pose2d", "ids", "pose3d", "pose3d_filt", "ik"]
     real = STAGES[0]
     assert real.run is pose2d_run and real.fingerprint is pose2d_run_fingerprint and real.reads == ()
     assert (real.output_file, real.record_file) == (POSE2D.output_file, POSE2D.record_file)
@@ -187,6 +189,11 @@ def test_real_stage_list_is_pose2d_ids_pose3d_pose3d_filt_and_matches_the_test_e
     assert pose3d == POSE3D and pose3d.reads == ("calibration",)
     assert (pose3d.output_file, pose3d.record_file) == ("pose3d.h5", "records/pose3d.json")
     assert STAGES[3] == POSE3D_FILT and POSE3D_FILT.reads == ()
+    ik = STAGES[4]
+    assert ik.run is ik_run and ik.fingerprint is ik_run_fingerprint and ik.reads == ()
+    assert ik.check_models is ik_check_models and ik.extra_folder == "ik_opensim"
+    assert (ik.output_file, ik.record_file) == ("ik.h5", "records/ik.json")
+    assert all(s.check_models is None and s.extra_folder is None for s in STAGES[:4])
 
 
 # --- process_trial ----------------------------------------------------------------------------------

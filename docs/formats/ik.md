@@ -84,6 +84,7 @@ The format does not check the file against `pose3d_filt.h5` or the model; the st
 - **Shoulder and pelvis coordinates are unclamped and not wrapped.** They stay continuous in time and can pass ±180° or 360° (session 9b: `arm_flex_r` from −186.5° to 485.7°). The same arm pose can be written with two different sets of shoulder angles, so shoulder coordinates are not comparable between two solutions; `segment_poses` is the unambiguous record.
 - **A straight elbow hides the arm's long-axis rotation.** With an elbow at or near full extension, the shoulder, elbow and wrist keypoints are in line and the rotation of the upper arm about its long axis is not observed. The solver then follows the previous frame and can settle in a wrong arm pose, seen as the elbow held at its 0° limit with large elbow and wrist errors. The run record's `frames_at_a_limit` and keypoint errors show it. The legs are not affected (sessions 9b and 9c).
 - **`lumbar_extension` is held near 0 by its task**, so `pelvis_tilt` carries the lean of the whole trunk, and hip flexion is the angle of the thigh to the trunk.
+- **On exact synthetic data the stage returns body poses to about 2 mm and 1°** (the tests' known answer: a walk with a turn and one arm raised past 120°). At the accuracy of 1e-5 the solver stops at a fit of about 0.8 mm, which leaves about 1° in weakly constrained directions (hip rotation, pelvis heading, lumbar rotation), and near `arm_add` = ±90° only the combination of `arm_flex` and `arm_rot` is determined.
 
 ## What the file does not hold
 

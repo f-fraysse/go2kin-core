@@ -89,6 +89,22 @@ DEFAULTS = {
         # 17 Dec 2026). To be supported on public datasets against marker data.
         "min_cameras_to_keep": 3,
     },
+    "ik": {
+        # Name of a packaged kinematic binding: the binding of HALPE_26 to RajagopalLaiUhlrich2023, the only one today.
+        "kinematic_binding": "halpe26_rlu2023",
+        # Unitless (OpenSim marker task weight), every IK keypoint's weight. Uniform: Pose2Sim, OpenCap and mc-dev
+        # publish no justification for their weights (read 17 Dec 2026); mc-dev uses 1 for all keypoints. To be
+        # tested on public datasets against marker data.
+        "keypoint_weight": 1.0,
+        # Unitless; optional per-keypoint overrides of keypoint_weight, for those tests. Keys must be IK keypoints
+        # of the binding; values 0 or more; 0 leaves the keypoint out of the solve. Empty: no override.
+        "keypoint_weights": {},
+        # Unitless (OpenSim coordinate task weight) of lumbar_extension towards 0. Pose2Sim's value since November
+        # 2024 (1 before). The three pelvis keypoints are in line, so pelvis tilt and lumbar extension cannot both
+        # be found from them; the task picks the solution with a straight lumbar spine. OpenCap and mc-dev have no
+        # such task (mc-dev locks pelvis tilt instead). 0, 0.1 and 1 are to be compared on public datasets.
+        "lumbar_extension_weight": 0.1,
+    },
 }
 
 FIXED = {
@@ -165,6 +181,67 @@ FIXED = {
             "value": 10,
             "source": "the shortest fragment scipy.signal.filtfilt accepts with its default padding for this filter "
                       "(3 x (filter_order + 1) = 9 samples, and it needs more than that)",
+        },
+    },
+    "ik": {
+        # Unitless; the accuracy of OpenSim's InverseKinematicsSolver.
+        "accuracy": {
+            "value": 1e-5,
+            "source": "OpenSim's default; the value of Pose2Sim, OpenCap and mc-dev",
+        },
+        # Unitless; "infinity": the model's constraints (the patellae) are enforced, not weighed.
+        "constraint_weight": {
+            "value": "infinity",
+            "source": "OpenSim's default: the model's constraints are enforced, not weighed",
+        },
+        # Radians; the target of the lumbar_extension coordinate task, set in code.
+        "lumbar_extension_target": {
+            "value": 0.0,
+            "source": "set in code, so that it does not depend on the model's default value",
+        },
+        # Coordinate names; unclamped in memory before the solve, written as the solver gives them (not wrapped).
+        "unclamped_coordinates": {
+            "value": ["pelvis_tilt", "pelvis_list", "pelvis_rotation", "pelvis_tx", "pelvis_ty", "pelvis_tz",
+                      "arm_flex_r", "arm_add_r", "arm_rot_r", "arm_flex_l", "arm_add_l", "arm_rot_l"],
+            "source": "pelvis: the model limits heading to +-90 deg and position to a few metres, tuned for gait in a "
+                      "lab; Pose2Sim's model has no pelvis limits and OpenCap widened them. Shoulder: the model's "
+                      "limits (+-90 deg, -120 to 90 deg, +-90 deg) are reached with the arms overhead and then pull "
+                      "the trunk and pelvis off (session 9b); Pose2Sim's model does not clamp them and OpenCap's "
+                      "sets +-10 rad. No shoulder setting removes the arm problem (sessions 9b and 9c); this one "
+                      "keeps it mostly in the arm",
+        },
+        # Radians; coordinates locked at these values in memory before the solve.
+        "locked_coordinates": {
+            "value": {"pro_sup_r": 1.5708, "pro_sup_l": 1.5708},
+            "source": "one keypoint on the forearm cannot observe its rotation; left free, the solver uses it to "
+                      "follow wrist noise. The value is cosmetic. mc-dev locks it; Pagnon et al. 2022 locked it at "
+                      "90 deg",
+        },
+        # A choice of method: the model's ForceSet is emptied in memory before the solve.
+        "forces_removed": {
+            "value": True,
+            "source": "forces are not used by inverse kinematics; the result is bit-identical and the model loads "
+                      "twice as fast (session 9a). OpenCap removes them",
+        },
+        # A choice of method: which frames are solved.
+        "frames_solved": {
+            "value": "all IK keypoints present (state 1 or 2)",
+            "source": "Pose2Sim, OpenCap and mc-dev have no rule: each fills or trims its data first so that the "
+                      "solver never sees a missing point. Requiring all keypoints is the equivalent that invents no "
+                      "data. With one keypoint removed the rest of the body moved by more than 10 deg on 59 of 200 "
+                      "frames (session 9a, shoulder clamped), so a looser rule needs its own test",
+        },
+        # A choice of method: where the solve of each run of frames starts.
+        "first_frame": {
+            "value": "assembled from the model's default pose",
+            "source": "each run of frames starts from the default pose; on the regression trials the first frame's "
+                      "error was 0.75 to 1.17 times its run's median (session 9a)",
+        },
+        # Degrees; for the run record's frames_at_a_limit: a solved frame within this of either limit of a coordinate
+        # that is still clamped and not locked.
+        "limit_margin": {
+            "value": 1.0,
+            "source": "the solver approaches a limit without reaching it (session 9a)",
         },
     },
     # The scaling step (pipeline/ik_scale_step.py), not a pipeline stage: no DEFAULTS section, no config.
