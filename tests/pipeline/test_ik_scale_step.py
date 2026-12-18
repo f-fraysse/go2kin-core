@@ -42,10 +42,10 @@ def binding():
 
 @pytest.fixture(scope="module")
 def keypoint_names():
-    """The HALPE_26 names in the pose model's order (its packaged facts)."""
-    pose = [f for f in packaged_model_facts() if f.role == "pose"]
-    assert len(pose) == 1
-    return pose[0].data["keypoint_names"]["value"]
+    """The HALPE_26 names in the pose models' order (their packaged facts; every pose model lists the same)."""
+    names = {tuple(f.data["keypoint_names"]["value"]) for f in packaged_model_facts() if f.role == "pose"}
+    assert len(names) == 1
+    return list(names.pop())
 
 
 @pytest.fixture(scope="module")

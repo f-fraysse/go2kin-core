@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The pose2d stage (detection and 2D pose) writes one `pose2d.h5` per run. It holds every person detection and its 2D pose in every frame of every camera, as the detector (YOLOX-x) and the pose model (RTMPose-x, HALPE_26) produced them. Association reads it.
+The pose2d stage (detection and 2D pose) writes one `pose2d.h5` per run. It holds every person detection and its 2D pose in every frame of every camera, as the detector and the pose model produced them. The defaults are YOLOX-x and RTMPose-x (HALPE_26). YOLOX-m and RTMPose-m (rtmlib's `balanced` mode) also have facts files in `src/go2kin_core/models/`, and the config's `detector_model` and `pose_model` select them. Association reads it.
 
 The file holds raw model output only:
 

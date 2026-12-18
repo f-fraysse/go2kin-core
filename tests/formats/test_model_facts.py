@@ -10,17 +10,37 @@ from go2kin_core.formats.model_facts import (
     read_model_facts,
 )
 
-DETECTOR_SHA = "8e9ea96a176bd48501eaaa77216e49ee30794d2f8ba80c7b9862beca4ea972da"
-POSE_SHA = "21bdaefd1a9b7934160987e754d8eca191bc44cccbfa3ba2ef71142c6dd05a9a"
+DETECTOR_SHA = "8e9ea96a176bd48501eaaa77216e49ee30794d2f8ba80c7b9862beca4ea972da"       # YOLOX-x HumanArt
+POSE_SHA = "21bdaefd1a9b7934160987e754d8eca191bc44cccbfa3ba2ef71142c6dd05a9a"           # RTMPose-x HALPE_26
+DETECTOR_M_SHA = "3dea6513388889f0fff4b77bf7a26013600321b9eb9ceb0e9a400a82572f5f23"     # YOLOX-m HumanArt
+POSE_M_SHA = "26f3a19e61304a600dfb82d1001d41d24343b89fc70a33ffc84657e0b0bf2ecf"         # RTMPose-m HALPE_26
 
 
 def test_packaged_facts_load_and_validate():
-    facts = {f.role: f for f in packaged_model_facts()}
-    assert set(facts) == {"detector", "pose"}
-    assert facts["detector"].input_size == (640, 640)
-    assert facts["pose"].input_size == (288, 384)
+    facts = {f.sha256: f for f in packaged_model_facts()}
+    assert {sha: (f.role, f.input_size) for sha, f in facts.items()} == {
+        DETECTOR_SHA: ("detector", (640, 640)),
+        POSE_SHA: ("pose", (288, 384)),
+        DETECTOR_M_SHA: ("detector", (640, 640)),
+        POSE_M_SHA: ("pose", (192, 256)),
+    }
     for f in facts.values():
         assert f.file.endswith(".onnx")
+        assert f.facts_file == f.file[:-len(".onnx")] + ".json"
+
+
+def test_pose_m_has_the_keypoints_of_pose_x():
+    x, m = find_model_facts(POSE_SHA).data, find_model_facts(POSE_M_SHA).data
+    for key in ("keypoint_set", "keypoint_names", "association_keypoints", "decoding"):
+        assert m[key] == x[key]
+    assert m["preprocessing"]["channel_order"]["value"].startswith("BGR")
+    assert "to_rgb: true" in m["preprocessing"]["export_to_rgb"]["value"]
+
+
+def test_detector_m_filtering_as_detector_x():
+    x, m = find_model_facts(DETECTOR_SHA).data, find_model_facts(DETECTOR_M_SHA).data
+    assert {k: e["value"] for k, e in m["filtering"].items()} == {k: e["value"] for k, e in x["filtering"].items()}
+    assert {k: e["value"] for k, e in m["preprocessing"].items()} == {k: e["value"] for k, e in x["preprocessing"].items()}
 
 
 def test_pose_facts_keypoints():

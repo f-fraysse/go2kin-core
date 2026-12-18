@@ -1,0 +1,158 @@
+{
+  "schema_version": "0.1",
+  "kind": "go2kin.model_facts",
+  "name": "RTMPose-m HALPE_26",
+  "role": "pose",
+  "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.zip",
+  "url_source": "rtmlib 0.0.16 tools/solution/body_with_feet.py:76 (BodyWithFeet 'balanced' mode)",
+  "file": "rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.onnx",
+  "sha256": "26f3a19e61304a600dfb82d1001d41d24343b89fc70a33ffc84657e0b0bf2ecf",
+  "input_size": {
+    "value": [
+      192,
+      256
+    ],
+    "source": "rtmlib 0.0.16 tools/solution/body_with_feet.py:77 ([width, height])"
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "shape": [
+        "batch",
+        3,
+        256,
+        192
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "simcc_x",
+      "shape": [
+        "batch",
+        "MatMulsimcc_x_dim_1",
+        384
+      ],
+      "dtype": "float32"
+    },
+    {
+      "name": "simcc_y",
+      "shape": [
+        "batch",
+        "MatMulsimcc_x_dim_1",
+        512
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "preprocessing": {
+    "bbox_padding": {
+      "value": 1.25,
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:61 (box width and height x 1.25 about its centre)"
+    },
+    "aspect_ratio_reshape": {
+      "value": "padded box enlarged along its shorter side to the model's width/height ratio, 192/256 = 3:4",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/pre_processings.py:150-154"
+    },
+    "mean": {
+      "value": [
+        123.675,
+        116.28,
+        103.53
+      ],
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:15 (subtracted from the BGR crop, channel order as decoded)"
+    },
+    "std": {
+      "value": [
+        58.395,
+        57.12,
+        57.375
+      ],
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:16"
+    },
+    "empty_box_list": {
+      "value": "whole image used as one box",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:25-26"
+    },
+    "channel_order": {
+      "value": "BGR: the crop of the frame as given (Go2Kin decodes frames as bgr24); no channel conversion",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:58-72 (crop and normalise only) and tools/pose_estimation/pre_processings.py:163 (cv2.warpAffine of the frame as given); no cvtColor anywhere in rtmlib/tools"
+    },
+    "export_to_rgb": {
+      "value": "the export's pipeline.json Normalize says to_rgb: true (the model was trained on RGB); Go2Kin feeds BGR, as for RTMPose-x; recorded, not changed (TODO task 41)",
+      "source": "the export zip's pipeline.json (Normalize), downloaded with rtmlib's download_checkpoint in session 10f and kept in go2kin-core-misc-docs/results_10f/download/export_rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605/; the export zip is not in rtmlib's cache"
+    },
+    "export_image_size": {
+      "value": "pipeline.json image_size and detail.json input_shape say [192, 256] (width, height), as the ONNX graph input, 256 x 192 (height x width), and input_size; not stale",
+      "source": "the export zip's pipeline.json (TopDownGetBboxCenterScale, TopDownAffine) and detail.json (onnx_config.input_shape), downloaded with rtmlib's download_checkpoint in session 10f and kept in go2kin-core-misc-docs/results_10f/download/export_rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605/; the export zip is not in rtmlib's cache"
+    }
+  },
+  "decoding": {
+    "method": {
+      "value": "SimCC: argmax of each 1D x and y distribution",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:103 (get_simcc_maximum)"
+    },
+    "simcc_split_ratio": {
+      "value": 2.0,
+      "source": "rtmlib 0.0.16 tools/pose_estimation/rtmpose.py:79"
+    },
+    "score": {
+      "value": "mean of the x and y SimCC peak values",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:96, 136"
+    },
+    "low_score_location": {
+      "value": "location set to -1 where score <= 0, before rescaling to image pixels",
+      "source": "rtmlib 0.0.16 tools/pose_estimation/post_processings.py:137"
+    }
+  },
+  "keypoint_set": "HALPE_26",
+  "keypoint_names": {
+    "value": [
+      "nose",
+      "left_eye",
+      "right_eye",
+      "left_ear",
+      "right_ear",
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle",
+      "head",
+      "neck",
+      "hip",
+      "left_big_toe",
+      "right_big_toe",
+      "left_small_toe",
+      "right_small_toe",
+      "left_heel",
+      "right_heel"
+    ],
+    "source": "rtmlib 0.0.16 visualization/skeleton/halpe26.py:4-154 (keypoint_info, ids 0-25)"
+  },
+  "association_keypoints": {
+    "value": [
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle"
+    ],
+    "source": "ours: the 12 limb joints used in the association and tracking tests of sessions 4a to 4c (10 Dec 2026)"
+  }
+}
