@@ -81,11 +81,11 @@
     },
     "export_to_rgb": {
       "value": "the export's pipeline.json Normalize says to_rgb: true (the model was trained on RGB); Go2Kin feeds BGR, as for RTMPose-x; recorded, not changed (TODO task 41)",
-      "source": "the export zip's pipeline.json (Normalize), downloaded with rtmlib's download_checkpoint in session 10f and kept in go2kin-core-misc-docs/results_10f/download/export_rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605/; the export zip is not in rtmlib's cache"
+            "source": "pipeline.json (Normalize) inside the model's export zip, at this file's url; rtmlib deletes the zip after extracting the .onnx, so it is not in rtmlib's cache"
     },
     "export_image_size": {
       "value": "pipeline.json image_size and detail.json input_shape say [192, 256] (width, height), as the ONNX graph input, 256 x 192 (height x width), and input_size; not stale",
-      "source": "the export zip's pipeline.json (TopDownGetBboxCenterScale, TopDownAffine) and detail.json (onnx_config.input_shape), downloaded with rtmlib's download_checkpoint in session 10f and kept in go2kin-core-misc-docs/results_10f/download/export_rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605/; the export zip is not in rtmlib's cache"
+            "source": "pipeline.json (TopDownGetBboxCenterScale, TopDownAffine) and detail.json (onnx_config.input_shape) inside the model's export zip, at this file's url; rtmlib deletes the zip after extracting the .onnx, so it is not in rtmlib's cache"
     }
   },
   "decoding": {
