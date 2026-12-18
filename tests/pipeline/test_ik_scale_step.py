@@ -342,7 +342,7 @@ P01_FACTORS = {"torso": 0.96857, "arm": 0.89832, "forearm": 1.03291, "thigh": 0.
 
 @pytest.mark.regression
 def test_p01_mock_static_gives_the_session_9d_factors(regression_dir, tmp_path, binding):
-    run = regression_dir / "P01_test_new_sync" / "runs" / "pose2d_interval4_boxfix"
+    run = regression_dir / "P01_test_new_sync" / "runs" / "default"
     record = ik_scale_model(run, 0, (270, 290), tmp_path / "model")
     assert {name: round(m["factor"], 5) for name, m in record["measurements"].items()} == P01_FACTORS
     check_ik_scale_folder(tmp_path / "model", binding)

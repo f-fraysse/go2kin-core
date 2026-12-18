@@ -590,7 +590,7 @@ def test_shipped_ik_setup(shipped):
 
 
 REGRESSION_TRIALS = ["walk_001", "walk_multiperson_001", "P01_test_new_sync", "P01_180COD_001", "MTC_footy_mark_002"]
-REGRESSION_RUN = "pose2d_interval4_boxfix"
+REGRESSION_RUN = "default"
 
 
 @pytest.mark.regression
